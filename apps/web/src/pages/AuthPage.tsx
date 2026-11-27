@@ -1,0 +1,179 @@
+import React, { useEffect, useState } from "react";
+import type { AuthResponse, OrderRecord } from "@forgemini/shared";
+import { useApp } from "../context/AppContext";
+import { TEXT } from "../i18n/translations";
+
+export const AuthPage: React.FC = () => {
+  const { lang, user, authToken, login, logout, setPage } = useApp();
+  const t = TEXT[lang].auth;
+  const tAdmin = TEXT[lang].admin;
+
+  const [mode, setMode] = useState<"login" | "register">("login");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [myOrders, setMyOrders] = useState<OrderRecord[]>([]);
+
+  useEffect(() => {
+    if (!authToken || !user) return;
+    fetch("/api/orders/mine", {
+      headers: { Authorization: `Bearer ${authToken}` },
+    })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((rows: OrderRecord[]) => setMyOrders(rows))
+      .catch(() => setMyOrders([]));
+  }, [authToken, user]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
+    try {
+      const endpoint = mode === "login" ? "/api/auth/login" : "/api/auth/register";
+      const payload = mode === "login" ? { email, password } : { name, email, password };
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json()) as AuthResponse & { error?: string };
+      if (!res.ok) throw new Error(data.error || "Authentication failed");
+      login(data.token, data.user);
+      if (data.user.role === "admin") {
+        setPage("admin");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (user) {
+    return (
+      <main className="container" style={{ maxWidth: 820, paddingTop: 36, paddingBottom: 64 }}>
+        <div className="summary-card" style={{ marginBottom: 28, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 16 }}>
+          <div>
+            <div className="step-num" style={{ marginBottom: 4 }}>
+              {user.role === "admin" ? t.roleAdmin : t.roleCustomer}
+            </div>
+            <h1 className="serif" style={{ fontSize: 30, fontWeight: 500 }}>{user.name}</h1>
+            <div style={{ fontSize: 13.5, color: "var(--muted)" }}>{user.email}</div>
+          </div>
+
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+            {user.role === "admin" && (
+              <button className="btn-primary" onClick={() => setPage("admin")}>
+                {t.openAdmin}
+              </button>
+            )}
+            <button className="btn-secondary" onClick={logout}>
+              {t.logoutBtn}
+            </button>
+          </div>
+        </div>
+
+        <h2 className="serif" style={{ fontSize: 24, fontWeight: 500, marginBottom: 14 }}>
+          {t.myOrdersTitle} ({myOrders.length})
+        </h2>
+
+        {myOrders.length === 0 ? (
+          <p style={{ color: "var(--muted)", fontSize: 14 }}>{t.noOrders}</p>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            {myOrders.map((o) => (
+              <div key={o.id} className="summary-card" style={{ padding: 16 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6, flexWrap: "wrap", gap: 8 }}>
+                  <strong>#{o.id} · {o.miniature_title}</strong>
+                  <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                    <span className="status-badge">{tAdmin.statusLabels[o.status] || o.status}</span>
+                    <strong style={{ color: "var(--accent)" }}>
+                      {lang === "uk" ? `${o.total_uah} ₴` : `$${o.total_usd}`}
+                    </strong>
+                  </div>
+                </div>
+                <div style={{ fontSize: 13, color: "var(--muted)" }}>
+                  {o.items_json.map((it) => `${it.miniatureTitle} (${it.scaleMm}mm ×${it.quantity})`).join(" · ")}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </main>
+    );
+  }
+
+  return (
+    <main className="container" style={{ paddingBottom: 64 }}>
+      <div className="auth-card">
+        <div className="seg-control" style={{ width: "100%", marginBottom: 18 }}>
+          <button className={`seg-btn ${mode === "login" ? "active" : ""}`} style={{ flex: 1 }} onClick={() => { setMode("login"); setError(""); }}>
+            {t.loginTab}
+          </button>
+          <button className={`seg-btn ${mode === "register" ? "active" : ""}`} style={{ flex: 1 }} onClick={() => { setMode("register"); setError(""); }}>
+            {t.registerTab}
+          </button>
+        </div>
+
+        <p style={{ fontSize: 13.5, color: "var(--muted)", lineHeight: 1.5, marginBottom: 18 }}>
+          {t.subtitle}
+        </p>
+
+        <form onSubmit={handleSubmit}>
+          {mode === "register" && (
+            <div className="field">
+              <label>{t.name}</label>
+              <input className="input" value={name} onChange={(e) => setName(e.target.value)} required />
+            </div>
+          )}
+
+          <div className="field">
+            <label>{t.email}</label>
+            <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          </div>
+
+          <div className="field">
+            <label>{t.password}</label>
+            <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+          </div>
+
+          {error && <p style={{ color: "var(--accent)", fontSize: 13, marginBottom: 12 }}>{error}</p>}
+
+          <button className="btn-primary" style={{ width: "100%" }} type="submit" disabled={loading}>
+            {loading ? "..." : mode === "login" ? t.loginBtn : t.registerBtn}
+          </button>
+        </form>
+
+        <div style={{ borderTop: "1px solid var(--hairline)", marginTop: 18, paddingTop: 14 }}>
+          <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>{t.demoTitle}</div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className="pill-btn"
+              onClick={() => {
+                setMode("login");
+                setEmail("admin@forgemini.local");
+                setPassword("ForgeAdmin2026!");
+              }}
+            >
+              {t.demoAdmin}
+            </button>
+            <button
+              type="button"
+              className="pill-btn"
+              onClick={() => {
+                setMode("login");
+                setEmail("hero@forgemini.local");
+                setPassword("HeroPass2026!");
+              }}
+            >
+              {t.demoCustomer}
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+};

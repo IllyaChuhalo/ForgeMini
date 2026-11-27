@@ -1,0 +1,14 @@
+{
+  "name": "forgemini-monorepo",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace=@forgemini/shared && npm run build --workspace=@forgemini/api && npm run build --workspace=@forgemini/web",
+    "dev:api": "npm run dev --workspace=@forgemini/api",
+    "dev:web": "npm run dev --workspace=@forgemini/web"
+  }
+}
