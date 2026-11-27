@@ -1,0 +1,57 @@
+name: Deploy ForgeMini to Raspberry Pi
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: forgemini-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, linux, arm64, raspberrypi]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Sync project files and preserve runtime .env
+        run: |
+          mkdir -p /home/chipi/forgemini
+          rm -rf /home/chipi/forgemini/apps /home/chipi/forgemini/packages /home/chipi/forgemini/scripts /home/chipi/forgemini/deploy
+          tar --exclude='.git' --exclude='.env' -cf - . | tar -xf - -C /home/chipi/forgemini
+          if [ ! -f /home/chipi/forgemini/.env ]; then
+            cp /home/chipi/forgemini/.env.example /home/chipi/forgemini/.env
+            SECRET=$(openssl rand -hex 32)
+            sed -i "s/^AUTH_SECRET=.*/AUTH_SECRET=$SECRET/" /home/chipi/forgemini/.env
+          fi
+
+      - name: Build and start Docker Compose stack
+        working-directory: /home/chipi/forgemini
+        run: |
+          docker compose up -d --build --remove-orphans
+
+      - name: Configure and reload host Nginx for forgemini.illyali-pi.duckdns.org
+        run: |
+          if [ ! -f /etc/nginx/sites-available/03-forgemini ] || ! cmp -s /home/chipi/forgemini/deploy/nginx-forgemini.conf /etc/nginx/sites-available/03-forgemini; then
+            sudo cp /home/chipi/forgemini/deploy/nginx-forgemini.conf /etc/nginx/sites-available/03-forgemini
+          fi
+          sudo ln -sfn /etc/nginx/sites-available/03-forgemini /etc/nginx/sites-enabled/03-forgemini
+          sudo nginx -t
+          sudo systemctl reload nginx
+
+      - name: Verify API and Web health
+        working-directory: /home/chipi/forgemini
+        run: |
+          for i in $(seq 1 20); do
+            if curl -sf http://127.0.0.1:4000/api/health | grep -q '"ok"' && curl -sf -o /dev/null http://127.0.0.1:3000/; then
+              docker compose ps
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose ps
+          docker compose logs --tail=60 api mysql web
+          exit 1

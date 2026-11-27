@@ -30,9 +30,14 @@ docker compose up -d --build
 
 ---
 
-## Розгортання на Raspberry Pi (64-bit Raspberry Pi OS / Ubuntu ARM64)
+## Розгортання на Raspberry Pi (64-bit ARM64 + CI/CD)
 
-### 1. Встановлення Docker та Docker Compose
+### Автодеплой через GitHub Actions (Self-Hosted Runner)
+* Кожен `push` у гілку `main` автоматично запускає [.github/workflows/deploy.yml](.github/workflows/deploy.yml) на воркері `raspberrypi-forgemini` (`self-hosted`, `linux`, `arm64`, `raspberrypi`).
+* Воркер синхронізує код у `/home/chipi/forgemini` (зберігаючи локальний `.env`), перебудовує контейнери через `docker compose up -d --build --remove-orphans`, застосовує конфіг [deploy/nginx-forgemini.conf](deploy/nginx-forgemini.conf) у `/etc/nginx/sites-available/03-forgemini` та перевіряє `/api/health`.
+* Після деплою сайт доступний публічно за HTTPS: **`https://forgemini.illyali-pi.duckdns.org`**.
+
+### 1. Встановлення Docker та Docker Compose (для чистої системи)
 
 На Raspberry Pi виконайте:
 
