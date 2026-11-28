@@ -61,8 +61,9 @@ const pendingModelCache = new Map<string, Promise<CachedNormalizedModel>>();
 
 function getSharedRenderer(w: number, h: number): THREE.WebGLRenderer {
   if (!sharedRenderer) {
+    const isCoarse = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
     sharedRenderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
-    sharedRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    sharedRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isCoarse ? 1.5 : 2));
     sharedRenderer.outputColorSpace = THREE.SRGBColorSpace;
     sharedRenderer.toneMapping = THREE.ACESFilmicToneMapping;
     sharedRenderer.toneMappingExposure = 1.02;
@@ -330,7 +331,10 @@ export const StlViewer: React.FC<StlViewerProps> = ({
       (entries) => {
         const visible = entries.some((e) => e.isIntersecting);
         isVisibleRef.current = visible;
-        if (visible) setInView(true);
+        if (visible) {
+          setInView(true);
+          rotState.current.needsDraw = true;
+        }
       },
       { rootMargin: "250px" }
     );
@@ -482,8 +486,12 @@ export const StlViewer: React.FC<StlViewerProps> = ({
       (shadowRef.current.material as THREE.MeshBasicMaterial).opacity = theme === "night" ? 0.46 : 0.3;
     }
 
-    rotState.current.needsDraw = false;
-    renderNow();
+    if (isVisibleRef.current) {
+      rotState.current.needsDraw = false;
+      renderNow();
+    } else {
+      rotState.current.needsDraw = true;
+    }
   }, [theme, lightConfig?.x, lightConfig?.y, lightConfig?.z, lightConfig?.intensityScale, lightConfig?.flicker, geomVersion, renderNow]);
 
   useEffect(() => {

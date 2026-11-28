@@ -295,22 +295,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       root.style.setProperty("--theme-r", `${endRadius}px`);
       root.classList.add("theme-transitioning");
 
-      const waveRing = document.createElement("div");
-      waveRing.className = "theme-wave-ring";
-      waveRing.style.setProperty("--theme-x", `${x}px`);
-      waveRing.style.setProperty("--theme-y", `${y}px`);
-      waveRing.style.setProperty("--theme-r", `${endRadius}px`);
-      document.body.appendChild(waveRing);
-
       try {
         const transition = startVt.call(document, applyThemeDom);
         transition.finished.finally(() => {
           root.classList.remove("theme-transitioning");
-          waveRing.remove();
         });
       } catch {
         root.classList.remove("theme-transitioning");
-        waveRing.remove();
         applyThemeDom();
       }
     },

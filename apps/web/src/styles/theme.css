@@ -68,6 +68,7 @@ html {
   min-height: 100%;
   overscroll-behavior-y: contain;
   scroll-padding-top: calc(4.75rem + env(safe-area-inset-top, 0px));
+  -webkit-tap-highlight-color: transparent;
 }
 
 html.night {
@@ -80,7 +81,12 @@ html.night {
   }
 }
 
-/* Shader-Like Radial View Transition on Theme Change */
+/* Optimized View Transition on Theme Change (Radial Shader on Desktop, 60fps Fade on Mobile) */
+html.theme-transitioning body,
+html.theme-transitioning * {
+  transition: none !important;
+}
+
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
@@ -95,9 +101,15 @@ html.night {
   z-index: 999;
 }
 
-@media (prefers-reduced-motion: no-preference) {
+@media (min-width: 861px) and (prefers-reduced-motion: no-preference) {
   html.theme-transitioning::view-transition-new(root) {
-    animation: themeShaderReveal 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: themeShaderReveal 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@media (max-width: 860px) and (prefers-reduced-motion: no-preference) {
+  html.theme-transitioning::view-transition-new(root) {
+    animation: themeMobileFade 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
 }
 
@@ -110,37 +122,12 @@ html.night {
   }
 }
 
-.theme-wave-ring {
-  position: fixed;
-  left: var(--theme-x, 90%);
-  top: var(--theme-y, 36px);
-  width: calc(var(--theme-r, 1200px) * 2);
-  height: calc(var(--theme-r, 1200px) * 2);
-  border-radius: 999px;
-  transform: translate(-50%, -50%) scale(0);
-  pointer-events: none;
-  z-index: 10000;
-  border: 2px solid rgba(226, 184, 118, 0.65);
-  box-shadow: 0 0 36px rgba(245, 196, 120, 0.38), inset 0 0 28px rgba(245, 196, 120, 0.2);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .theme-wave-ring {
-    animation: themeWaveExpand 640ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  }
-}
-
-@keyframes themeWaveExpand {
-  0% {
-    transform: translate(-50%, -50%) scale(0);
-    opacity: 0.95;
-  }
-  70% {
-    opacity: 0.55;
-  }
-  100% {
-    transform: translate(-50%, -50%) scale(1);
+@keyframes themeMobileFade {
+  from {
     opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
 
@@ -161,6 +148,16 @@ body {
   transition: background-color 0.22s ease, color 0.22s ease;
   -webkit-font-smoothing: antialiased;
   overflow-wrap: break-word;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:where(button, a, input, select, textarea, summary, [role="button"], .upload-zone) {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:where(.mobile-bottom-nav, .bottom-nav-btn, .menu-button, .seg-control, .seg-btn, .brand, .nav-btn, .pill-btn, .account-btn, .workshop-candle-btn) {
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 img, video {
@@ -567,15 +564,15 @@ body.night .brand img {
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 2px;
     padding: 6px max(6px, env(safe-area-inset-left, 0px)) max(6px, env(safe-area-inset-bottom, 0px)) max(6px, env(safe-area-inset-right, 0px));
-    background: rgba(250, 247, 242, 0.92);
+    background: rgba(250, 247, 242, 0.95);
     border-top: 1px solid var(--hairline);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
   }
 
   html.night .mobile-bottom-nav,
   body.night .mobile-bottom-nav {
-    background: rgba(24, 27, 34, 0.92);
+    background: rgba(24, 27, 34, 0.95);
   }
 
   .bottom-nav-btn {
