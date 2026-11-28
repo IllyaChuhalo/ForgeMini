@@ -162,8 +162,8 @@ export const OrderPage: React.FC = () => {
               <article className="cart-item-card" key={item.id}>
                 <div className="cart-thumb">
                   <StlViewer
-                    stlUrl={item.stlUrl || "/models/01_oathsworn_paladin.stl"}
-                    frontYawDeg={item.frontYawDeg ?? 180}
+                    stlUrl={item.stlUrl || "/models/01_mz_paladin.stl"}
+                    frontYawDeg={item.frontYawDeg ?? 0}
                     theme={theme}
                     targetScaleMm={item.scaleMm}
                   />

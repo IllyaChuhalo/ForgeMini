@@ -71,10 +71,10 @@ interface AppContextValue {
 
 const DEFAULT_FORGE: SelectedForgeConfig = {
   miniatureSlug: "oathsworn-paladin",
-  miniatureTitleUk: "Паладин Клятви",
-  miniatureTitleEn: "Oathsworn Paladin",
-  stlUrl: "/models/01_oathsworn_paladin.stl",
-  frontYawDeg: 180,
+  miniatureTitleUk: "Паладин Рогатого Шолома",
+  miniatureTitleEn: "Horned Helm Paladin",
+  stlUrl: "/models/01_mz_paladin.stl",
+  frontYawDeg: 0,
   scaleMm: 32,
   resinType: "grey_8k",
   magicSchool: "none",

@@ -7,20 +7,21 @@ import { StlViewer } from "../components/StlViewer";
 type AdminTab = "overview" | "orders" | "catalog";
 
 const STL_FILES = [
-  "/models/01_oathsworn_paladin.stl",
-  "/models/02_crimson_templar.stl",
-  "/models/03_ironclad_warden.stl",
-  "/models/04_berserker_chieftain.stl",
-  "/models/05_shieldmaiden_raider.stl",
-  "/models/06_archmage_embers.stl",
-  "/models/07_astral_spellweaver.stl",
-  "/models/08_shadowblade_rogue.stl",
-  "/models/09_twilight_ranger.stl",
-  "/models/10_risen_death_knight.stl",
-  "/models/11_bone_lich.stl",
-  "/models/12_crypt_stalker.stl",
-  "/models/13_tomb_ravager.stl",
-  "/models/14_dragonvault_chest.stl",
+  "/models/01_mz_paladin.stl",
+  "/models/02_mz_champion.stl",
+  "/models/03_mz_cleric.stl",
+  "/models/04_mz_berserker.stl",
+  "/models/05_mz_rogue.stl",
+  "/models/06_mz_ranger.stl",
+  "/models/07_mz_archmage.stl",
+  "/models/08_mz_wizard.stl",
+  "/models/09_mz_warlock.stl",
+  "/models/10_mz_chimera.stl",
+  "/models/11_mz_death_tyrant.stl",
+  "/models/12_mz_chain_devil.stl",
+  "/models/13_mz_skeleton_minotaur.stl",
+  "/models/14_mz_goblin_chief.stl",
+  "/models/15_mz_rakshasa.stl",
 ];
 
 const ORDER_STATUSES: OrderStatus[] = ["new", "printing", "cured", "shipped", "completed"];

@@ -59,7 +59,7 @@ function getContactShadowTexture(): THREE.CanvasTexture {
 function loadGeometryFromUrl(url: string): Promise<THREE.BufferGeometry> {
   let cached = geometryCache.get(url);
   if (!cached) {
-    cached = fetch(url)
+    cached = fetch(url, { cache: "no-cache" })
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.arrayBuffer();
@@ -98,13 +98,14 @@ export const StlViewer: React.FC<StlViewerProps> = ({
   customBuffer,
   theme,
   autoSpin = false,
-  frontYawDeg = 180,
+  frontYawDeg = 0,
   targetScaleMm = 32,
   onMetrics,
   className = "",
 }) => {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [inView, setInView] = useState(Boolean(customBuffer));
   const [loading, setLoading] = useState(true);
   const [geomVersion, setGeomVersion] = useState(0);
 
@@ -186,8 +187,33 @@ export const StlViewer: React.FC<StlViewerProps> = ({
     };
   }, []);
 
+  // Observe viewport visibility so off-screen catalog STL files lazy-load smoothly
+  useEffect(() => {
+    if (customBuffer) {
+      setInView(true);
+      return;
+    }
+    const el = wrapRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setInView(true);
+      return;
+    }
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setInView(true);
+          obs.disconnect();
+        }
+      },
+      { rootMargin: "250px" }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [stlUrl, customBuffer]);
+
   // Load & normalize STL geometry
   useEffect(() => {
+    if (!inView && !customBuffer) return;
     let active = true;
     setLoading(true);
 
@@ -253,7 +279,7 @@ export const StlViewer: React.FC<StlViewerProps> = ({
     return () => {
       active = false;
     };
-  }, [stlUrl, customBuffer, targetScaleMm]);
+  }, [stlUrl, customBuffer, targetScaleMm, inView]);
 
   // Apply front orientation changes live without re-parsing STL
   useEffect(() => {

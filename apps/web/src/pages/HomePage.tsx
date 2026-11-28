@@ -39,8 +39,8 @@ export const HomePage: React.FC = () => {
             <span className="hero-stl-hint">{t.stlBadge}</span>
             <div className="hero-stl-overlay">
               <StlViewer
-                stlUrl={heroMini?.stl_url || "/models/01_oathsworn_paladin.stl"}
-                frontYawDeg={heroMini?.front_yaw_deg ?? 180}
+                stlUrl={heroMini?.stl_url || "/models/01_mz_paladin.stl"}
+                frontYawDeg={heroMini?.front_yaw_deg ?? 0}
                 theme={theme}
                 autoSpin={true}
               />

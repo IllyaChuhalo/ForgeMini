@@ -24,7 +24,7 @@ const Shell: React.FC = () => {
       </div>
       <footer className="site-footer">
         <div className="container footer-inner">
-          <span>© 2026 ForgeMini · CC0 STL Models (KayKit) · 8K SLA Printing</span>
+          <span>© 2026 ForgeMini · Miniatures by MZ4250 (CC BY / CC BY-NC) · 8K SLA Printing</span>
           <span>React + TypeScript + Three.js + Node.js + MySQL</span>
         </div>
       </footer>

@@ -2,28 +2,34 @@ import type { MagicSchool, ParsedCharacterSheet } from "@forgemini/shared";
 
 function inferSchoolAndModel(cls: string, eq: string[]): { school: MagicSchool; slug: string } {
   const hay = `${cls} ${eq.join(" ")}`.toLowerCase();
-  if (hay.includes("necrom") || hay.includes("lich") || hay.includes("death")) {
-    return { school: "necromancy", slug: "bone-lich-necromancer" };
+  if (hay.includes("necrom") || hay.includes("lich") || hay.includes("death") || hay.includes("undead")) {
+    return { school: "none", slug: "skeleton-minotaur" };
   }
-  if (hay.includes("wizard") || hay.includes("sorcer") || hay.includes("warlock") || hay.includes("fire")) {
-    return { school: "evocation", slug: "archmage-of-embers" };
+  if (hay.includes("warlock") || hay.includes("glaive")) {
+    return { school: "none", slug: "glaive-warlock" };
   }
-  if (hay.includes("cleric") || hay.includes("divin") || hay.includes("bard")) {
-    return { school: "divination", slug: "astral-spellweaver" };
+  if (hay.includes("wizard") || hay.includes("sorcer") || hay.includes("evocation")) {
+    return { school: "none", slug: "tiefling-archmage" };
+  }
+  if (hay.includes("bard") || hay.includes("divin")) {
+    return { school: "none", slug: "grimoire-wizard" };
+  }
+  if (hay.includes("cleric") || hay.includes("priest")) {
+    return { school: "none", slug: "war-cleric" };
   }
   if (hay.includes("barbarian") || hay.includes("berserk") || hay.includes("greataxe")) {
-    return { school: "transmutation", slug: "berserker-chieftain" };
+    return { school: "none", slug: "halforc-berserker" };
   }
   if (hay.includes("rogue") || hay.includes("assassin") || hay.includes("dagger")) {
-    return { school: "illusion", slug: "shadowblade-rogue" };
+    return { school: "none", slug: "shadowblade-rogue" };
   }
   if (hay.includes("ranger") || hay.includes("bow") || hay.includes("crossbow")) {
-    return { school: "conjuration", slug: "twilight-ranger" };
+    return { school: "none", slug: "twilight-ranger" };
   }
-  if (hay.includes("paladin") || hay.includes("fighter") || hay.includes("shield")) {
-    return { school: "abjuration", slug: "oathsworn-paladin" };
+  if (hay.includes("fighter") || hay.includes("greatsword")) {
+    return { school: "none", slug: "greatsword-champion" };
   }
-  return { school: "none", slug: "crimson-templar" };
+  return { school: "none", slug: "oathsworn-paladin" };
 }
 
 export function parseCharacterSheetJson(raw: string): ParsedCharacterSheet {
