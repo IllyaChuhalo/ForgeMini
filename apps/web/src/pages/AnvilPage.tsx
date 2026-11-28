@@ -85,7 +85,7 @@ export const AnvilPage: React.FC = () => {
         miniatureTitleUk: match ? match.name_uk : sheet.name,
         miniatureTitleEn: match ? match.name_en : sheet.name,
         stlUrl: match ? match.stl_url : prev.stlUrl,
-        frontYawDeg: match ? match.front_yaw_deg ?? 180 : 180,
+        frontYawDeg: match ? match.front_yaw_deg ?? 0 : 0,
         customStlBuffer: undefined,
         customStlName: undefined,
         magicSchool: "none",
@@ -119,7 +119,7 @@ export const AnvilPage: React.FC = () => {
         miniatureTitleUk: match?.name_uk ?? data.matchedSlug,
         miniatureTitleEn: match?.name_en ?? data.matchedSlug,
         stlUrl: data.stlUrl,
-        frontYawDeg: match?.front_yaw_deg ?? 180,
+        frontYawDeg: match?.front_yaw_deg ?? 0,
         customStlBuffer: undefined,
         customStlName: undefined,
         magicSchool: "none",
@@ -233,7 +233,7 @@ export const AnvilPage: React.FC = () => {
                         miniatureTitleUk: m.name_uk,
                         miniatureTitleEn: m.name_en,
                         stlUrl: m.stl_url,
-                        frontYawDeg: m.front_yaw_deg ?? 180,
+                        frontYawDeg: m.front_yaw_deg ?? 0,
                         customStlBuffer: undefined,
                         customStlName: undefined,
                         magicSchool: "none",
@@ -499,14 +499,14 @@ export const AnvilPage: React.FC = () => {
         </div>
 
         <div style={{ paddingTop: 14, borderTop: "1px solid var(--hairline)" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 14 }}>
+          <div className="anvil-price-bar">
             <span className="serif" style={{ fontSize: 28, fontWeight: 500 }}>
               {lang === "uk" ? `${prices.uah} ₴` : `$${prices.usd}`}
             </span>
             <span style={{ fontSize: 13, color: "var(--muted)" }}>{t.resinOptions[forge.resinType]}</span>
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <div className="anvil-cta-row">
             <button
               className="btn-primary"
               onClick={() => {
@@ -532,8 +532,8 @@ export const AnvilPage: React.FC = () => {
               <a
                 href={forge.stlUrl}
                 download
-                className="btn-quiet"
-                style={{ fontSize: 13, color: "var(--brass)", textDecoration: "none", marginLeft: "auto" }}
+                className="btn-quiet anvil-export-link"
+                style={{ fontSize: 13, color: "var(--brass)", textDecoration: "none" }}
               >
                 {t.exportStl}
               </a>

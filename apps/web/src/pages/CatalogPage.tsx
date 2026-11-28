@@ -45,15 +45,14 @@ export const CatalogPage: React.FC = () => {
           ))}
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
+        <div className="filter-controls">
           <input
-            className="input"
-            style={{ width: 200, padding: "6px 12px", fontSize: 13 }}
+            className="input catalog-search"
             placeholder={t.searchPlaceholder}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <div className="filter-tabs" style={{ gap: 14 }}>
+          <div className="filter-tabs scale-tabs">
             {(["all", 28, 32, 75] as const).map((sc) => (
               <button
                 key={String(sc)}
@@ -74,7 +73,7 @@ export const CatalogPage: React.FC = () => {
           {filtered.map((m) => (
             <article className="mini-card" key={m.slug}>
               <div className="mini-viewer-box">
-                <StlViewer stlUrl={m.stl_url} frontYawDeg={m.front_yaw_deg ?? 180} theme={theme} />
+                <StlViewer stlUrl={m.stl_url} frontYawDeg={m.front_yaw_deg ?? 0} theme={theme} allowPageScroll={true} />
               </div>
               <h2 className="mini-card-title serif">{lang === "uk" ? m.name_uk : m.name_en}</h2>
               <div className="mini-card-meta">

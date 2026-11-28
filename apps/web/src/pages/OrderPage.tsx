@@ -166,10 +166,11 @@ export const OrderPage: React.FC = () => {
                     frontYawDeg={item.frontYawDeg ?? 0}
                     theme={theme}
                     targetScaleMm={item.scaleMm}
+                    allowPageScroll={true}
                   />
                 </div>
 
-                <div>
+                <div className="cart-item-body">
                   <h2 className="serif" style={{ fontSize: 20, fontWeight: 500 }}>
                     {lang === "uk" ? item.titleUk : item.titleEn}
                   </h2>
@@ -183,7 +184,7 @@ export const OrderPage: React.FC = () => {
                       DnD: {item.characterSummary}
                     </div>
                   )}
-                  <div style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
+                  <div className="cart-item-actions">
                     <button
                       className="btn-quiet"
                       style={{ fontSize: 12.5, color: "var(--brass)" }}
@@ -194,7 +195,7 @@ export const OrderPage: React.FC = () => {
                           miniatureTitleUk: item.titleUk,
                           miniatureTitleEn: item.titleEn,
                           stlUrl: item.stlUrl || prev.stlUrl,
-                          frontYawDeg: item.frontYawDeg ?? 180,
+                          frontYawDeg: item.frontYawDeg ?? 0,
                           scaleMm: item.scaleMm,
                           resinType: item.resinType,
                           magicSchool: item.magicSchool,
@@ -215,7 +216,7 @@ export const OrderPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 10 }}>
+                <div className="cart-item-price">
                   <div className="serif" style={{ fontSize: 20, fontWeight: 500 }}>
                     {lang === "uk"
                       ? `${item.unitPriceUah * item.quantity} ₴`

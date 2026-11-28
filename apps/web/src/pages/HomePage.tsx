@@ -43,6 +43,7 @@ export const HomePage: React.FC = () => {
                 frontYawDeg={heroMini?.front_yaw_deg ?? 0}
                 theme={theme}
                 autoSpin={true}
+                allowPageScroll={true}
               />
             </div>
           </div>

@@ -141,7 +141,7 @@ export const AdminPage: React.FC = () => {
     setScaleMm(32);
     setPriceUah(350);
     setStlUrl(STL_FILES[0]);
-    setFrontYawDeg(180);
+    setFrontYawDeg(0);
     setFeatured(false);
     setUploadStatus("");
     setSaveError("");
@@ -158,7 +158,7 @@ export const AdminPage: React.FC = () => {
     setScaleMm(m.scale_mm);
     setPriceUah(m.price_uah);
     setStlUrl(m.stl_url);
-    setFrontYawDeg(m.front_yaw_deg ?? 180);
+    setFrontYawDeg(m.front_yaw_deg ?? 0);
     setFeatured(Boolean(m.featured));
     setUploadStatus("");
     setSaveError("");
@@ -302,7 +302,7 @@ export const AdminPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  <div className="admin-order-controls">
                     <span className={`status-badge ${o.email_sent ? "ok" : ""}`}>
                       Mailpit: {o.email_sent ? "✓" : "—"}
                     </span>
@@ -439,7 +439,7 @@ export const AdminPage: React.FC = () => {
                 <label>Name (EN)</label>
                 <input className="input" value={nameEn} onChange={(e) => setNameEn(e.target.value)} required />
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              <div className="admin-form-grid-2">
                 <div className="field">
                   <label>Опис (UA)</label>
                   <input className="input" value={descUk} onChange={(e) => setDescUk(e.target.value)} />
@@ -457,7 +457,7 @@ export const AdminPage: React.FC = () => {
                   ))}
                 </select>
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
+              <div className="admin-form-grid-3">
                 <div className="field">
                   <label>Category</label>
                   <select className="select" value={category} onChange={(e) => setCategory(e.target.value as MiniatureCategory)}>

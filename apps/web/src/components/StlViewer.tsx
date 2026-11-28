@@ -3,6 +3,17 @@ import * as THREE from "three";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import type { PrintScale, Theme } from "@forgemini/shared";
 
+declare const __STL_ASSETS_HASH__: string;
+
+const STL_ASSET_VERSION = typeof __STL_ASSETS_HASH__ === "string" ? __STL_ASSETS_HASH__ : "v1";
+
+function withAssetVersion(url: string): string {
+  if (url.startsWith("/models/") && !url.includes("?")) {
+    return `${url}?v=${STL_ASSET_VERSION}`;
+  }
+  return url;
+}
+
 export interface StlMetrics {
   widthMm: number;
   depthMm: number;
@@ -18,15 +29,26 @@ interface StlViewerProps {
   autoSpin?: boolean;
   frontYawDeg?: number;
   targetScaleMm?: PrintScale;
+  allowPageScroll?: boolean;
   onMetrics?: (m: StlMetrics) => void;
   className?: string;
 }
 
-// Shared module-level Three.js WebGLRenderer + geometry cache to prevent WebGL context loss across 14+ cards
+interface CachedNormalizedModel {
+  normalizedGeom: THREE.BufferGeometry;
+  normHeight: number;
+  rawSize: { x: number; y: number; z: number };
+  triangles: number;
+}
+
+// Shared WebGLRenderer & normalized STL cache prevent WebGL context loss and enable instant 0-ms tab switching
 let sharedRenderer: THREE.WebGLRenderer | null = null;
+let lastRendererW = 0;
+let lastRendererH = 0;
 let sharedShadowTex: THREE.CanvasTexture | null = null;
 const stlLoader = new STLLoader();
-const geometryCache = new Map<string, Promise<THREE.BufferGeometry>>();
+const resolvedModelCache = new Map<string, CachedNormalizedModel>();
+const pendingModelCache = new Map<string, Promise<CachedNormalizedModel>>();
 
 function getSharedRenderer(w: number, h: number): THREE.WebGLRenderer {
   if (!sharedRenderer) {
@@ -36,7 +58,11 @@ function getSharedRenderer(w: number, h: number): THREE.WebGLRenderer {
     sharedRenderer.toneMapping = THREE.ACESFilmicToneMapping;
     sharedRenderer.toneMappingExposure = 1.05;
   }
-  sharedRenderer.setSize(w, h, false);
+  if (w !== lastRendererW || h !== lastRendererH) {
+    sharedRenderer.setSize(w, h, false);
+    lastRendererW = w;
+    lastRendererH = h;
+  }
   return sharedRenderer;
 }
 
@@ -56,33 +82,68 @@ function getContactShadowTexture(): THREE.CanvasTexture {
   return sharedShadowTex;
 }
 
-function loadGeometryFromUrl(url: string): Promise<THREE.BufferGeometry> {
-  let cached = geometryCache.get(url);
-  if (!cached) {
-    cached = fetch(url, { cache: "no-cache" })
-      .then((res) => {
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        return res.arrayBuffer();
-      })
-      .then((buf) => stlLoader.parse(buf));
-    geometryCache.set(url, cached);
-  }
-  return cached;
-}
+function normalizeStlGeometry(rawGeom: THREE.BufferGeometry): CachedNormalizedModel {
+  rawGeom.computeBoundingBox();
+  const rawBox = rawGeom.boundingBox!;
+  const rawVec = new THREE.Vector3();
+  rawBox.getSize(rawVec);
+  const rawSize = { x: rawVec.x, y: rawVec.y, z: rawVec.z };
+  const triangles = Math.floor(rawGeom.getAttribute("position").count / 3);
 
-function computeStlMetrics(rawGeom: THREE.BufferGeometry, targetHeightMm: number): StlMetrics {
+  rawGeom.rotateX(-Math.PI / 2); // Z-up STL -> Y-up Three.js
   rawGeom.computeBoundingBox();
   const box = rawGeom.boundingBox!;
   const size = new THREE.Vector3();
   box.getSize(size);
-  const rawHeight = Math.max(size.z, 0.001);
-  const ratio = targetHeightMm / rawHeight;
-  const w = size.x * ratio;
-  const d = size.y * ratio;
-  const h = size.z * ratio;
+  const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+  const normScale = 2.0 / maxDim;
+  const center = new THREE.Vector3();
+  box.getCenter(center);
 
-  const pos = rawGeom.getAttribute("position");
-  const triangles = Math.floor(pos.count / 3);
+  rawGeom.translate(-center.x, -box.min.y, -center.z);
+  rawGeom.scale(normScale, normScale, normScale);
+  rawGeom.computeVertexNormals();
+
+  return {
+    normalizedGeom: rawGeom,
+    normHeight: size.y * normScale,
+    rawSize,
+    triangles,
+  };
+}
+
+function loadModelFromUrl(url: string): Promise<CachedNormalizedModel> {
+  const hit = resolvedModelCache.get(url);
+  if (hit) return Promise.resolve(hit);
+
+  let pending = pendingModelCache.get(url);
+  if (!pending) {
+    pending = fetch(withAssetVersion(url), { cache: "force-cache" })
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.arrayBuffer();
+      })
+      .then((buf) => normalizeStlGeometry(stlLoader.parse(buf)))
+      .then((model) => {
+        resolvedModelCache.set(url, model);
+        pendingModelCache.delete(url);
+        return model;
+      })
+      .catch((err) => {
+        pendingModelCache.delete(url);
+        throw err;
+      });
+    pendingModelCache.set(url, pending);
+  }
+  return pending;
+}
+
+function computeStlMetrics(rawSize: { x: number; y: number; z: number }, triangles: number, targetHeightMm: number): StlMetrics {
+  const rawHeight = Math.max(rawSize.z, 0.001);
+  const ratio = targetHeightMm / rawHeight;
+  const w = rawSize.x * ratio;
+  const d = rawSize.y * ratio;
+  const h = rawSize.z * ratio;
   const volumeCm3 = Number(((w * d * h * 0.24) / 1000).toFixed(2));
   return {
     widthMm: Number(w.toFixed(1)),
@@ -100,13 +161,16 @@ export const StlViewer: React.FC<StlViewerProps> = ({
   autoSpin = false,
   frontYawDeg = 0,
   targetScaleMm = 32,
+  allowPageScroll = false,
   onMetrics,
   className = "",
 }) => {
+  const syncCached = !customBuffer && stlUrl ? resolvedModelCache.get(stlUrl) : undefined;
+
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [inView, setInView] = useState(Boolean(customBuffer));
-  const [loading, setLoading] = useState(true);
+  const [inView, setInView] = useState(() => Boolean(customBuffer || syncCached));
+  const [loading, setLoading] = useState(() => !syncCached);
   const [geomVersion, setGeomVersion] = useState(0);
 
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -114,6 +178,7 @@ export const StlViewer: React.FC<StlViewerProps> = ({
   const tiltGroupRef = useRef<THREE.Group | null>(null);
   const spinGroupRef = useRef<THREE.Group | null>(null);
   const meshRef = useRef<THREE.Mesh | null>(null);
+  const meshIsOwnedRef = useRef(false);
   const shadowRef = useRef<THREE.Mesh | null>(null);
   const lightsRef = useRef<{
     hemi: THREE.HemisphereLight;
@@ -124,11 +189,15 @@ export const StlViewer: React.FC<StlViewerProps> = ({
 
   // Pure 2-axis physics:
   // horizontal drag -> Y turntable spin (360deg persistent)
-  // vertical drag -> screen-space X pitch (clamped +-30deg, springs back to 0 on release, zero roll/tilting on drag X)
+  // vertical drag -> screen-space X pitch (clamped +-30deg, springs back to 0 on release)
   const rotState = useRef({
     yaw: 0.2,
     tiltX: 0,
     dragging: false,
+    touchPending: false,
+    pointerId: -1,
+    startX: 0,
+    startY: 0,
     lastX: 0,
     lastY: 0,
     needsDraw: true,
@@ -181,15 +250,18 @@ export const StlViewer: React.FC<StlViewerProps> = ({
       shadowGeom.dispose();
       shadowMat.dispose();
       if (meshRef.current) {
-        meshRef.current.geometry.dispose();
+        if (meshIsOwnedRef.current) {
+          meshRef.current.geometry.dispose();
+        }
         (meshRef.current.material as THREE.Material).dispose();
+        meshRef.current = null;
       }
     };
   }, []);
 
   // Observe viewport visibility so off-screen catalog STL files lazy-load smoothly
   useEffect(() => {
-    if (customBuffer) {
+    if (customBuffer || (!customBuffer && stlUrl && resolvedModelCache.has(stlUrl))) {
       setInView(true);
       return;
     }
@@ -211,69 +283,74 @@ export const StlViewer: React.FC<StlViewerProps> = ({
     return () => obs.disconnect();
   }, [stlUrl, customBuffer]);
 
-  // Load & normalize STL geometry
+  // Attach cached or freshly parsed normalized STL geometry
   useEffect(() => {
     if (!inView && !customBuffer) return;
     let active = true;
-    setLoading(true);
 
+    const attachModel = (model: CachedNormalizedModel, owned: boolean) => {
+      if (!active || !spinGroupRef.current || !tiltGroupRef.current || !cameraRef.current) return;
+      if (onMetrics) {
+        onMetrics(computeStlMetrics(model.rawSize, model.triangles, targetScaleMm));
+      }
+
+      const pivotY = Math.max(0.35, model.normHeight * 0.5);
+      tiltGroupRef.current.position.set(0, pivotY, 0);
+      spinGroupRef.current.position.set(0, -pivotY, 0);
+      cameraRef.current.position.set(0, Math.max(0.85, pivotY + 0.52), 4.3);
+      cameraRef.current.lookAt(0, pivotY - 0.04, 0);
+
+      if (meshRef.current) {
+        spinGroupRef.current.remove(meshRef.current);
+        if (meshIsOwnedRef.current) {
+          meshRef.current.geometry.dispose();
+        }
+        (meshRef.current.material as THREE.Material).dispose();
+      }
+
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0xbcb7ae,
+        roughness: 0.42,
+        metalness: 0.08,
+      });
+      const mesh = new THREE.Mesh(model.normalizedGeom, mat);
+      mesh.rotation.y = (frontYawDeg * Math.PI) / 180;
+      spinGroupRef.current.add(mesh);
+      meshRef.current = mesh;
+      meshIsOwnedRef.current = owned;
+
+      setLoading(false);
+      rotState.current.needsDraw = true;
+      setGeomVersion((v) => v + 1);
+    };
+
+    if (!customBuffer && stlUrl) {
+      const immediate = resolvedModelCache.get(stlUrl);
+      if (immediate) {
+        attachModel(immediate, false);
+        return () => {
+          active = false;
+        };
+      }
+    }
+
+    setLoading(true);
     const loadPromise = customBuffer
-      ? Promise.resolve(stlLoader.parse(customBuffer.slice(0)))
+      ? Promise.resolve(normalizeStlGeometry(stlLoader.parse(customBuffer.slice(0)))).then((m) => ({
+          model: m,
+          owned: true,
+        }))
       : stlUrl
-      ? loadGeometryFromUrl(stlUrl)
+      ? loadModelFromUrl(stlUrl).then((m) => ({ model: m, owned: false }))
       : Promise.reject(new Error("No STL source"));
 
     loadPromise
-      .then((rawGeom) => {
-        if (!active || !spinGroupRef.current || !tiltGroupRef.current || !cameraRef.current) return;
-        if (onMetrics) {
-          onMetrics(computeStlMetrics(rawGeom, targetScaleMm));
-        }
-
-        const geom = rawGeom.clone();
-        geom.rotateX(-Math.PI / 2); // Z-up STL -> Y-up Three.js
-        geom.computeBoundingBox();
-        const box = geom.boundingBox!;
-        const size = new THREE.Vector3();
-        box.getSize(size);
-        const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-        const normScale = 2.0 / maxDim;
-        const center = new THREE.Vector3();
-        box.getCenter(center);
-
-        geom.translate(-center.x, -box.min.y, -center.z);
-        geom.scale(normScale, normScale, normScale);
-        geom.computeVertexNormals();
-
-        const normHeight = size.y * normScale;
-        const pivotY = Math.max(0.35, normHeight * 0.5);
-        tiltGroupRef.current.position.set(0, pivotY, 0);
-        spinGroupRef.current.position.set(0, -pivotY, 0);
-        cameraRef.current.position.set(0, Math.max(0.85, pivotY + 0.52), 4.3);
-        cameraRef.current.lookAt(0, pivotY - 0.04, 0);
-
-        if (meshRef.current) {
-          spinGroupRef.current.remove(meshRef.current);
-          meshRef.current.geometry.dispose();
-          (meshRef.current.material as THREE.Material).dispose();
-        }
-
-        const mat = new THREE.MeshStandardMaterial({
-          color: 0xbcb7ae,
-          roughness: 0.42,
-          metalness: 0.08,
-        });
-        const mesh = new THREE.Mesh(geom, mat);
-        mesh.rotation.y = (frontYawDeg * Math.PI) / 180;
-        spinGroupRef.current.add(mesh);
-        meshRef.current = mesh;
-
-        setLoading(false);
-        rotState.current.needsDraw = true;
-        setGeomVersion((v) => v + 1);
-      })
+      .then(({ model, owned }) => attachModel(model, owned))
       .catch((err) => {
-        if (active) console.error("STL load error:", err);
+        if (active) {
+          setLoading(false);
+          console.error("STL load error:", err);
+        }
       });
 
     return () => {
@@ -399,35 +476,73 @@ export const StlViewer: React.FC<StlViewerProps> = ({
   const MAX_TILT = (30 * Math.PI) / 180;
 
   const handlePointerDown = (e: React.PointerEvent) => {
+    const st = rotState.current;
+    st.pointerId = e.pointerId;
+    st.startX = e.clientX;
+    st.startY = e.clientY;
+    st.lastX = e.clientX;
+    st.lastY = e.clientY;
+
+    if (allowPageScroll && e.pointerType === "touch") {
+      // Wait for gesture direction so vertical page swipes scroll smoothly
+      st.touchPending = true;
+      st.dragging = false;
+      return;
+    }
+
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    rotState.current.dragging = true;
-    rotState.current.lastX = e.clientX;
-    rotState.current.lastY = e.clientY;
+    st.touchPending = false;
+    st.dragging = true;
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
     const st = rotState.current;
+    if (st.touchPending) {
+      const totalDx = e.clientX - st.startX;
+      const totalDy = e.clientY - st.startY;
+      if (Math.hypot(totalDx, totalDy) < 6) return;
+      if (Math.abs(totalDx) > Math.abs(totalDy)) {
+        st.touchPending = false;
+        st.dragging = true;
+        st.lastX = e.clientX;
+        st.lastY = e.clientY;
+        try {
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        } catch {
+          /* ignore */
+        }
+      } else {
+        st.touchPending = false;
+        return;
+      }
+    }
+
     if (!st.dragging) return;
     const dx = e.clientX - st.lastX;
     const dy = e.clientY - st.lastY;
     st.lastX = e.clientX;
     st.lastY = e.clientY;
 
-    // 2 clean orthogonal axes driven directly by pointer X / Y
-    st.yaw += dx * 0.012;
-    st.tiltX = Math.max(-MAX_TILT, Math.min(MAX_TILT, st.tiltX + dy * 0.008));
+    if (allowPageScroll && e.pointerType === "touch") {
+      st.yaw += dx * 0.014;
+    } else {
+      st.yaw += dx * 0.012;
+      st.tiltX = Math.max(-MAX_TILT, Math.min(MAX_TILT, st.tiltX + dy * 0.008));
+    }
     st.needsDraw = true;
   };
 
   const handlePointerUp = () => {
-    rotState.current.dragging = false;
-    rotState.current.needsDraw = true;
+    const st = rotState.current;
+    st.dragging = false;
+    st.touchPending = false;
+    st.needsDraw = true;
   };
 
   return (
     <div
       ref={wrapRef}
-      className={`stl-viewer-wrap ${className}`}
+      className={`stl-viewer-wrap ${allowPageScroll ? "stl-scroll-friendly" : ""} ${className}`}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
