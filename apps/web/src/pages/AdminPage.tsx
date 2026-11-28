@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from "react";
-import type { AdminStats, MagicSchool, Miniature, MiniatureCategory, OrderRecord, OrderStatus, PrintScale } from "@forgemini/shared";
+import React, { useEffect, useRef, useState } from "react";
+import type { AdminStats, Miniature, MiniatureCategory, OrderRecord, OrderStatus, PrintScale } from "@forgemini/shared";
 import { useApp } from "../context/AppContext";
-import { MAGIC_SCHOOLS, TEXT } from "../i18n/translations";
+import { TEXT } from "../i18n/translations";
+import { StlViewer } from "../components/StlViewer";
 
 type AdminTab = "overview" | "orders" | "catalog";
 
@@ -25,7 +26,7 @@ const STL_FILES = [
 const ORDER_STATUSES: OrderStatus[] = ["new", "printing", "cured", "shipped", "completed"];
 
 export const AdminPage: React.FC = () => {
-  const { lang, user, authToken, miniatures, refreshMiniatures, setPage } = useApp();
+  const { lang, theme, user, authToken, miniatures, refreshMiniatures, setPage } = useApp();
   const t = TEXT[lang].admin;
 
   const [tab, setTab] = useState<AdminTab>("overview");
@@ -44,10 +45,18 @@ export const AdminPage: React.FC = () => {
   const [scaleMm, setScaleMm] = useState<PrintScale>(32);
   const [priceUah, setPriceUah] = useState(350);
   const [stlUrl, setStlUrl] = useState(STL_FILES[0]);
-  const [defaultSchool, setDefaultSchool] = useState<MagicSchool>("none");
+  const [frontYawDeg, setFrontYawDeg] = useState(0);
+  const [featured, setFeatured] = useState(false);
 
-  const authHeaders = (): Record<string, string> => ({
-    "Content-Type": "application/json",
+  // STL upload state
+  const [stlDragOver, setStlDragOver] = useState(false);
+  const [uploadingStl, setUploadingStl] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const stlFileRef = useRef<HTMLInputElement>(null);
+
+  const authHeaders = (contentType = "application/json"): Record<string, string> => ({
+    ...(contentType ? { "Content-Type": contentType } : {}),
     ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
   });
 
@@ -84,6 +93,42 @@ export const AdminPage: React.FC = () => {
     );
   }
 
+  const handleUploadStlFile = async (file: File) => {
+    if (!file.name.toLowerCase().endsWith(".stl")) {
+      setUploadStatus(lang === "uk" ? "Оберіть файл формату .stl" : "Please choose a .stl file");
+      return;
+    }
+    setUploadingStl(true);
+    setUploadStatus("");
+    try {
+      const buf = await file.arrayBuffer();
+      const res = await fetch("/api/uploads/stl", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/octet-stream",
+          "X-Filename": encodeURIComponent(file.name),
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
+        body: buf,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Upload failed");
+      setStlUrl(data.url);
+      if (!slug.trim() && !editingId) {
+        const cleanBase = file.name.replace(/\.stl$/i, "");
+        setSlug(cleanBase.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""));
+        if (!nameEn.trim()) setNameEn(cleanBase.replace(/[_-]+/g, " "));
+      }
+      setFrontYawDeg(0);
+      const mb = (data.sizeBytes / (1024 * 1024)).toFixed(2);
+      setUploadStatus(`✓ ${data.filename} (${mb} MB)`);
+    } catch (err) {
+      setUploadStatus(err instanceof Error ? err.message : String(err));
+    } finally {
+      setUploadingStl(false);
+    }
+  };
+
   const resetCatalogForm = () => {
     setEditingId(null);
     setSlug("");
@@ -95,7 +140,10 @@ export const AdminPage: React.FC = () => {
     setScaleMm(32);
     setPriceUah(350);
     setStlUrl(STL_FILES[0]);
-    setDefaultSchool("none");
+    setFrontYawDeg(180);
+    setFeatured(false);
+    setUploadStatus("");
+    setSaveError("");
   };
 
   const startEdit = (m: Miniature) => {
@@ -109,11 +157,15 @@ export const AdminPage: React.FC = () => {
     setScaleMm(m.scale_mm);
     setPriceUah(m.price_uah);
     setStlUrl(m.stl_url);
-    setDefaultSchool(m.default_school);
+    setFrontYawDeg(m.front_yaw_deg ?? 180);
+    setFeatured(Boolean(m.featured));
+    setUploadStatus("");
+    setSaveError("");
   };
 
   const handleSaveMiniature = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSaveError("");
     if (!nameUk.trim() || !nameEn.trim()) return;
     const payload = {
       slug: slug.trim(),
@@ -126,23 +178,29 @@ export const AdminPage: React.FC = () => {
       price_uah: priceUah,
       price_usd: Math.max(1, Math.round(priceUah / 25)),
       stl_url: stlUrl,
-      default_school: defaultSchool,
+      default_school: "none",
+      front_yaw_deg: frontYawDeg,
+      featured,
     };
 
-    if (editingId) {
-      await fetch(`/api/miniatures/${editingId}`, {
-        method: "PUT",
-        headers: authHeaders(),
-        body: JSON.stringify(payload),
-      });
-    } else {
-      if (!slug.trim()) return;
-      await fetch("/api/miniatures", {
-        method: "POST",
-        headers: authHeaders(),
-        body: JSON.stringify(payload),
-      });
+    const res = editingId
+      ? await fetch(`/api/miniatures/${editingId}`, {
+          method: "PUT",
+          headers: authHeaders(),
+          body: JSON.stringify(payload),
+        })
+      : await fetch("/api/miniatures", {
+          method: "POST",
+          headers: authHeaders(),
+          body: JSON.stringify(payload),
+        });
+
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      setSaveError(errBody.error || "Failed to save miniature");
+      return;
     }
+
     resetCatalogForm();
     await refreshMiniatures();
     await loadAdminData();
@@ -167,6 +225,7 @@ export const AdminPage: React.FC = () => {
   };
 
   const filteredOrders = statusFilter === "all" ? orders : orders.filter((o) => o.status === statusFilter);
+  const selectableStls = Array.from(new Set([stlUrl, ...STL_FILES].filter(Boolean)));
 
   return (
     <main className="container" style={{ paddingTop: 32, paddingBottom: 60 }}>
@@ -265,7 +324,7 @@ export const AdminPage: React.FC = () => {
                 <div className="meta-pills" style={{ marginBottom: 0 }}>
                   {o.items_json.map((it, idx) => (
                     <span key={`${o.id}_${idx}`} className="meta-pill">
-                      {it.miniatureTitle} · {it.scaleMm}mm · {it.resinType} · {it.magicSchool} ×{it.quantity}
+                      {it.miniatureTitle} · {it.scaleMm}mm · {it.resinType} ×{it.quantity}
                     </span>
                   ))}
                 </div>
@@ -281,11 +340,94 @@ export const AdminPage: React.FC = () => {
             <h2 className="serif" style={{ fontSize: 22, marginBottom: 14 }}>
               {editingId ? `${t.editTitle} #${editingId}` : t.addTitle}
             </h2>
+
+            {/* Upload custom .STL file */}
+            <input
+              ref={stlFileRef}
+              type="file"
+              accept=".stl"
+              style={{ display: "none" }}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) handleUploadStlFile(f);
+              }}
+            />
+            <div
+              className={`upload-zone ${stlDragOver ? "drag-over" : ""}`}
+              style={{ marginBottom: 14, padding: 14 }}
+              onClick={() => stlFileRef.current?.click()}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setStlDragOver(true);
+              }}
+              onDragLeave={() => setStlDragOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setStlDragOver(false);
+                const f = e.dataTransfer.files?.[0];
+                if (f) handleUploadStlFile(f);
+              }}
+            >
+              <div style={{ fontWeight: 600, fontSize: 13 }}>
+                {uploadingStl
+                  ? lang === "uk"
+                    ? "Завантаження .STL на сервер..."
+                    : "Uploading .STL..."
+                  : lang === "uk"
+                  ? "+ Завантажити новий .STL файл (до 80 МБ)"
+                  : "+ Upload new .STL file (up to 80 MB)"}
+              </div>
+              {uploadStatus && (
+                <div style={{ fontSize: 12, color: "var(--brass)", marginTop: 4 }}>{uploadStatus}</div>
+              )}
+            </div>
+
+            {/* Live 3D Preview + Front Orientation */}
+            <div
+              style={{
+                height: 220,
+                borderRadius: 8,
+                background: "var(--bg)",
+                border: "1px solid var(--hairline)",
+                marginBottom: 10,
+                overflow: "hidden",
+              }}
+            >
+              <StlViewer stlUrl={stlUrl} frontYawDeg={frontYawDeg} theme={theme} targetScaleMm={scaleMm} />
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, flexWrap: "wrap", marginBottom: 16 }}>
+              <span style={{ fontSize: 12, color: "var(--muted)" }}>
+                {lang === "uk" ? "Орієнтація переду:" : "Front yaw:"}
+              </span>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                {[0, 90, 180, 270].map((deg) => (
+                  <button
+                    key={deg}
+                    type="button"
+                    className={`pill-btn ${frontYawDeg === deg ? "active" : ""}`}
+                    style={{ padding: "4px 10px", fontSize: 11.5 }}
+                    onClick={() => setFrontYawDeg(deg)}
+                  >
+                    {deg}°
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="pill-btn"
+                  style={{ padding: "4px 10px", fontSize: 11.5 }}
+                  onClick={() => setFrontYawDeg((d) => (d + 90) % 360)}
+                >
+                  ⟲ +90°
+                </button>
+              </div>
+            </div>
+
             <form onSubmit={handleSaveMiniature}>
               {!editingId && (
                 <div className="field">
                   <label>Slug</label>
-                  <input className="input" placeholder="custom-knight" value={slug} onChange={(e) => setSlug(e.target.value)} required />
+                  <input className="input" placeholder="black-dragon-young" value={slug} onChange={(e) => setSlug(e.target.value)} required />
                 </div>
               )}
               <div className="field">
@@ -296,15 +438,25 @@ export const AdminPage: React.FC = () => {
                 <label>Name (EN)</label>
                 <input className="input" value={nameEn} onChange={(e) => setNameEn(e.target.value)} required />
               </div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                <div className="field">
+                  <label>Опис (UA)</label>
+                  <input className="input" value={descUk} onChange={(e) => setDescUk(e.target.value)} />
+                </div>
+                <div className="field">
+                  <label>Description (EN)</label>
+                  <input className="input" value={descEn} onChange={(e) => setDescEn(e.target.value)} />
+                </div>
+              </div>
               <div className="field">
-                <label>.STL File</label>
+                <label>.STL Source</label>
                 <select className="select" value={stlUrl} onChange={(e) => setStlUrl(e.target.value)}>
-                  {STL_FILES.map((f) => (
-                    <option key={f} value={f}>{f.replace("/models/", "")}</option>
+                  {selectableStls.map((f) => (
+                    <option key={f} value={f}>{f.split("/").pop()}</option>
                   ))}
                 </select>
               </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
                 <div className="field">
                   <label>Category</label>
                   <select className="select" value={category} onChange={(e) => setCategory(e.target.value as MiniatureCategory)}>
@@ -321,25 +473,21 @@ export const AdminPage: React.FC = () => {
                     <option value={75}>75 mm</option>
                   </select>
                 </div>
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                 <div className="field">
                   <label>Ціна (₴)</label>
                   <input className="input" type="number" value={priceUah} onChange={(e) => setPriceUah(Number(e.target.value))} />
                 </div>
-                <div className="field">
-                  <label>Default 3D Effect</label>
-                  <select className="select" value={defaultSchool} onChange={(e) => setDefaultSchool(e.target.value as MagicSchool)}>
-                    <option value="none">none</option>
-                    {MAGIC_SCHOOLS.map((sc) => (
-                      <option key={sc.id} value={sc.id}>{sc.id}</option>
-                    ))}
-                  </select>
-                </div>
               </div>
 
+              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, marginBottom: 14, cursor: "pointer" }}>
+                <input type="checkbox" checked={featured} onChange={(e) => setFeatured(e.target.checked)} />
+                <span>{lang === "uk" ? "Показувати на головній (Featured)" : "Feature on Home Workshop"}</span>
+              </label>
+
+              {saveError && <p style={{ color: "var(--accent)", fontSize: 13, marginBottom: 10 }}>{saveError}</p>}
+
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                <button className="btn-primary" type="submit">
+                <button className="btn-primary" type="submit" disabled={uploadingStl}>
                   {editingId ? t.saveBtn : t.addTitle}
                 </button>
                 {editingId && (
@@ -361,10 +509,10 @@ export const AdminPage: React.FC = () => {
                 <div key={m.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: "1px solid var(--hairline)", gap: 10 }}>
                   <div>
                     <div style={{ fontWeight: 500, fontSize: 14 }}>
-                      {lang === "uk" ? m.name_uk : m.name_en}
+                      {lang === "uk" ? m.name_uk : m.name_en} {m.featured ? "★" : ""}
                     </div>
                     <div style={{ fontSize: 12, color: "var(--muted)" }}>
-                      {m.scale_mm}mm · {m.price_uah} ₴ · {m.category}
+                      {m.scale_mm}mm · {m.price_uah} ₴ · {m.category} · {m.front_yaw_deg ?? 180}°
                     </div>
                   </div>
                   <div style={{ display: "flex", gap: 10 }}>

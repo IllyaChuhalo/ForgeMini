@@ -154,17 +154,6 @@ export const AuthPage: React.FC = () => {
               className="pill-btn"
               onClick={() => {
                 setMode("login");
-                setEmail("admin@forgemini.local");
-                setPassword("ForgeAdmin2026!");
-              }}
-            >
-              {t.demoAdmin}
-            </button>
-            <button
-              type="button"
-              className="pill-btn"
-              onClick={() => {
-                setMode("login");
                 setEmail("hero@forgemini.local");
                 setPassword("HeroPass2026!");
               }}

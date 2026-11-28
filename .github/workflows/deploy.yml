@@ -17,16 +17,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Sync project files and preserve runtime .env
+      - name: Sync project files and preserve hardened .env
         run: |
           mkdir -p /home/chipi/forgemini
           rm -rf /home/chipi/forgemini/apps /home/chipi/forgemini/packages /home/chipi/forgemini/scripts /home/chipi/forgemini/deploy
           tar --exclude='.git' --exclude='.env' -cf - . | tar -xf - -C /home/chipi/forgemini
           if [ ! -f /home/chipi/forgemini/.env ]; then
             cp /home/chipi/forgemini/.env.example /home/chipi/forgemini/.env
-            SECRET=$(openssl rand -hex 32)
-            sed -i "s/^AUTH_SECRET=.*/AUTH_SECRET=$SECRET/" /home/chipi/forgemini/.env
+            sed -i "s|^DB_PASSWORD=.*|DB_PASSWORD=$(openssl rand -hex 24)|" /home/chipi/forgemini/.env
+            sed -i "s|^MYSQL_ROOT_PASSWORD=.*|MYSQL_ROOT_PASSWORD=$(openssl rand -hex 24)|" /home/chipi/forgemini/.env
+            sed -i "s|^AUTH_SECRET=.*|AUTH_SECRET=$(openssl rand -hex 32)|" /home/chipi/forgemini/.env
+            sed -i "s|^ADMIN_PASSWORD=.*|ADMIN_PASSWORD=$(openssl rand -hex 24)|" /home/chipi/forgemini/.env
           fi
+          chmod 600 /home/chipi/forgemini/.env
 
       - name: Build and start Docker Compose stack
         working-directory: /home/chipi/forgemini

@@ -17,6 +17,7 @@ export interface SelectedForgeConfig {
   miniatureTitleUk: string;
   miniatureTitleEn: string;
   stlUrl: string;
+  frontYawDeg: number;
   customStlName?: string;
   customStlBuffer?: ArrayBuffer;
   scaleMm: PrintScale;
@@ -73,6 +74,7 @@ const DEFAULT_FORGE: SelectedForgeConfig = {
   miniatureTitleUk: "Паладин Клятви",
   miniatureTitleEn: "Oathsworn Paladin",
   stlUrl: "/models/01_oathsworn_paladin.stl",
+  frontYawDeg: 180,
   scaleMm: 32,
   resinType: "grey_8k",
   magicSchool: "none",
@@ -191,19 +193,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const addMiniatureToCart = (m: Miniature) => {
-    const prices = computeForgePrice(m.scale_mm, "grey_8k", m.default_school);
+    const fallback = computeForgePrice(m.scale_mm, "grey_8k", "none");
     addToCart({
       miniatureSlug: m.slug,
       miniatureTitle: lang === "uk" ? m.name_uk : m.name_en,
       titleUk: m.name_uk,
       titleEn: m.name_en,
       stlUrl: m.stl_url,
+      frontYawDeg: m.front_yaw_deg ?? 180,
       scaleMm: m.scale_mm,
       resinType: "grey_8k",
-      magicSchool: m.default_school,
+      magicSchool: "none",
       quantity: 1,
-      unitPriceUah: prices.uah,
-      unitPriceUsd: prices.usd,
+      unitPriceUah: m.price_uah || fallback.uah,
+      unitPriceUsd: m.price_usd || fallback.usd,
     });
   };
 
@@ -235,10 +238,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       miniatureTitleUk: m.name_uk,
       miniatureTitleEn: m.name_en,
       stlUrl: m.stl_url,
+      frontYawDeg: m.front_yaw_deg ?? 180,
       customStlBuffer: undefined,
       customStlName: undefined,
       scaleMm: m.scale_mm,
-      magicSchool: m.default_school,
+      magicSchool: "none",
     }));
     setPage("anvil");
   };

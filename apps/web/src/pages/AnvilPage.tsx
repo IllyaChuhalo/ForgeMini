@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
-import type { Generate3DResponse, MagicSchool, ParsedCharacterSheet } from "@forgemini/shared";
+import type { Generate3DResponse, ParsedCharacterSheet } from "@forgemini/shared";
 import { computeForgePrice, useApp } from "../context/AppContext";
-import { MAGIC_SCHOOLS, TEXT } from "../i18n/translations";
+import { TEXT } from "../i18n/translations";
 import { StlViewer, type StlMetrics } from "../components/StlViewer";
 import { DEMO_SHEETS, parseCharacterSheetJson } from "../utils/sheetParser";
 
@@ -49,9 +49,9 @@ export const AnvilPage: React.FC = () => {
     };
   }, [aiArtPreviewUrl]);
 
-  const prices = computeForgePrice(forge.scaleMm, forge.resinType, forge.magicSchool);
+  const prices = computeForgePrice(forge.scaleMm, forge.resinType, "none");
   const title = forge.customStlName || (lang === "uk" ? forge.miniatureTitleUk : forge.miniatureTitleEn);
-  const activeSchoolMeta = MAGIC_SCHOOLS.find((s) => s.id === forge.magicSchool);
+  const activeMini = miniatures.find((m) => m.slug === forge.miniatureSlug);
 
   const handleStlFile = async (file: File) => {
     const buf = await file.arrayBuffer();
@@ -60,6 +60,7 @@ export const AnvilPage: React.FC = () => {
       miniatureSlug: "custom-stl",
       miniatureTitleUk: file.name,
       miniatureTitleEn: file.name,
+      frontYawDeg: 0,
       customStlName: file.name,
       customStlBuffer: buf,
     }));
@@ -84,9 +85,10 @@ export const AnvilPage: React.FC = () => {
         miniatureTitleUk: match ? match.name_uk : sheet.name,
         miniatureTitleEn: match ? match.name_en : sheet.name,
         stlUrl: match ? match.stl_url : prev.stlUrl,
+        frontYawDeg: match ? match.front_yaw_deg ?? 180 : 180,
         customStlBuffer: undefined,
         customStlName: undefined,
-        magicSchool: sheet.suggestedSchool,
+        magicSchool: "none",
         characterSummary: `${sheet.name} — ${sheet.race} ${sheet.characterClass} (Lvl ${sheet.level})`,
       }));
     } catch (err) {
@@ -117,9 +119,10 @@ export const AnvilPage: React.FC = () => {
         miniatureTitleUk: match?.name_uk ?? data.matchedSlug,
         miniatureTitleEn: match?.name_en ?? data.matchedSlug,
         stlUrl: data.stlUrl,
+        frontYawDeg: match?.front_yaw_deg ?? 180,
         customStlBuffer: undefined,
         customStlName: undefined,
-        magicSchool: data.suggestedSchool,
+        magicSchool: "none",
       }));
       setAiStatus(lang === "uk" ? data.messageUk : data.messageEn);
     } catch (err) {
@@ -136,21 +139,16 @@ export const AnvilPage: React.FC = () => {
       titleUk: forge.customStlName || forge.miniatureTitleUk,
       titleEn: forge.customStlName || forge.miniatureTitleEn,
       stlUrl: forge.customStlBuffer ? undefined : forge.stlUrl,
+      frontYawDeg: forge.frontYawDeg,
       scaleMm: forge.scaleMm,
       resinType: forge.resinType,
-      magicSchool: forge.magicSchool,
+      magicSchool: "none",
       quantity: 1,
       unitPriceUah: prices.uah,
       unitPriceUsd: prices.usd,
       characterSummary: forge.characterSummary,
       dimensionsText: metrics ? `${metrics.widthMm} × ${metrics.depthMm} × ${metrics.heightMm} mm · ${metrics.volumeCm3} cm³` : undefined,
     });
-  };
-
-  const schoolLabel = (scId: MagicSchool): string => {
-    if (scId === "none") return t.noMagic;
-    const found = MAGIC_SCHOOLS.find((s) => s.id === scId);
-    return found ? (lang === "uk" ? found.uk : found.en) : scId;
   };
 
   return (
@@ -164,8 +162,8 @@ export const AnvilPage: React.FC = () => {
           <StlViewer
             stlUrl={forge.stlUrl}
             customBuffer={forge.customStlBuffer}
+            frontYawDeg={forge.frontYawDeg}
             theme={theme}
-            magicSchool={forge.magicSchool}
             targetScaleMm={forge.scaleMm}
             onMetrics={setMetrics}
           />
@@ -192,6 +190,13 @@ export const AnvilPage: React.FC = () => {
           />
           <button className="pill-btn" onClick={() => stlInputRef.current?.click()}>
             + {t.dropHint}
+          </button>
+          <button
+            className="pill-btn"
+            onClick={() => setForge((prev) => ({ ...prev, frontYawDeg: (prev.frontYawDeg + 90) % 360 }))}
+            title="Turn 90°"
+          >
+            ⟲ 90°
           </button>
         </div>
       </section>
@@ -228,9 +233,10 @@ export const AnvilPage: React.FC = () => {
                         miniatureTitleUk: m.name_uk,
                         miniatureTitleEn: m.name_en,
                         stlUrl: m.stl_url,
+                        frontYawDeg: m.front_yaw_deg ?? 180,
                         customStlBuffer: undefined,
                         customStlName: undefined,
-                        magicSchool: m.default_school,
+                        magicSchool: "none",
                       }));
                     }
                   }}
@@ -241,38 +247,11 @@ export const AnvilPage: React.FC = () => {
                     </option>
                   ))}
                 </select>
-              </div>
-
-              <div className="panel-sec">
-                <div className="sec-head">
-                  <span>{t.schoolTitle}</span>
-                  <button
-                    className={`pill-btn ${forge.magicSchool === "none" ? "active" : ""}`}
-                    style={{ padding: "3px 10px", fontSize: 11 }}
-                    onClick={() => setForge((p) => ({ ...p, magicSchool: "none" }))}
-                  >
-                    {t.noMagic}
-                  </button>
-                </div>
-                <div className="schools-grid-4x2">
-                  {MAGIC_SCHOOLS.map((sc) => (
-                    <button
-                      key={sc.id}
-                      className={`school-chip ${forge.magicSchool === sc.id ? "selected" : ""}`}
-                      onClick={() => setForge((p) => ({ ...p, magicSchool: sc.id }))}
-                    >
-                      <img src={`/assets/school_${sc.iconIdx}_${theme}.png`} alt={sc.en} />
-                      <span>{lang === "uk" ? sc.uk : sc.en}</span>
-                    </button>
-                  ))}
-                </div>
-                <div className="school-effect-note">
-                  {activeSchoolMeta
-                    ? lang === "uk"
-                      ? activeSchoolMeta.effectUk
-                      : activeSchoolMeta.effectEn
-                    : t.noMagicDesc}
-                </div>
+                {activeMini && (
+                  <p style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.5, marginTop: 10 }}>
+                    {lang === "uk" ? activeMini.desc_uk : activeMini.desc_en}
+                  </p>
+                )}
               </div>
 
               <div className="panel-sec" style={{ borderBottom: "none" }}>
@@ -280,7 +259,7 @@ export const AnvilPage: React.FC = () => {
                   <span>{t.scaleTitle}</span>
                   <strong>{forge.scaleMm} mm</strong>
                 </div>
-                <div style={{ display: "flex", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
+                <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
                   {([28, 32, 75] as const).map((sc) => (
                     <button
                       key={sc}
@@ -360,10 +339,8 @@ export const AnvilPage: React.FC = () => {
                     className={`demo-sheet-card ${activeDemoId === d.id ? "active" : ""}`}
                     onClick={() => applyParsedSheet(d.json, d.id)}
                   >
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: 13.5 }}>
-                        {lang === "uk" ? d.labelUk : d.labelEn}
-                      </div>
+                    <div style={{ fontWeight: 600, fontSize: 13.5 }}>
+                      {lang === "uk" ? d.labelUk : d.labelEn}
                     </div>
                     <span style={{ fontSize: 12, color: "var(--brass)" }}>→</span>
                   </button>
@@ -380,9 +357,6 @@ export const AnvilPage: React.FC = () => {
                   </div>
                   <div style={{ color: "var(--muted)", marginBottom: 6 }}>
                     {parsedSheet.race} · {parsedSheet.characterClass} · Lvl {parsedSheet.level}
-                  </div>
-                  <div style={{ fontSize: 12.5, marginBottom: parsedSheet.equipment.length > 0 ? 6 : 0 }}>
-                    3D: <strong>{schoolLabel(parsedSheet.suggestedSchool)}</strong>
                   </div>
                   {parsedSheet.equipment.length > 0 && (
                     <div className="meta-pills" style={{ marginBottom: 0 }}>

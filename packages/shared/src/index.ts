@@ -47,6 +47,7 @@ export interface Miniature {
   price_usd: number;
   stl_url: string;
   default_school: MagicSchool;
+  front_yaw_deg: number;
   featured: boolean;
 }
 
@@ -62,6 +63,7 @@ export interface CreateMiniatureInput {
   price_usd: number;
   stl_url: string;
   default_school?: MagicSchool;
+  front_yaw_deg?: number;
   featured?: boolean;
 }
 
@@ -80,6 +82,7 @@ export interface OrderLineItem {
   miniatureSlug: string;
   miniatureTitle: string;
   stlUrl?: string;
+  frontYawDeg?: number;
   scaleMm: PrintScale;
   resinType: ResinType;
   magicSchool: MagicSchool;

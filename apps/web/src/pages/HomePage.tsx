@@ -4,8 +4,10 @@ import { TEXT } from "../i18n/translations";
 import { StlViewer } from "../components/StlViewer";
 
 export const HomePage: React.FC = () => {
-  const { lang, theme, setPage } = useApp();
+  const { lang, theme, miniatures, setPage } = useApp();
   const t = TEXT[lang].home;
+
+  const heroMini = miniatures[0];
 
   return (
     <main>
@@ -37,10 +39,10 @@ export const HomePage: React.FC = () => {
             <span className="hero-stl-hint">{t.stlBadge}</span>
             <div className="hero-stl-overlay">
               <StlViewer
-                stlUrl="/models/01_oathsworn_paladin.stl"
+                stlUrl={heroMini?.stl_url || "/models/01_oathsworn_paladin.stl"}
+                frontYawDeg={heroMini?.front_yaw_deg ?? 180}
                 theme={theme}
                 autoSpin={true}
-                magicSchool="none"
               />
             </div>
           </div>

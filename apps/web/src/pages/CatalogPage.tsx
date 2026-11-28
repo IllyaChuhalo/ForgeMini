@@ -74,7 +74,7 @@ export const CatalogPage: React.FC = () => {
           {filtered.map((m) => (
             <article className="mini-card" key={m.slug}>
               <div className="mini-viewer-box">
-                <StlViewer stlUrl={m.stl_url} theme={theme} magicSchool="none" />
+                <StlViewer stlUrl={m.stl_url} frontYawDeg={m.front_yaw_deg ?? 180} theme={theme} />
               </div>
               <h2 className="mini-card-title serif">{lang === "uk" ? m.name_uk : m.name_en}</h2>
               <div className="mini-card-meta">

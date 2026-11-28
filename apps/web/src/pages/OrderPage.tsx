@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import type { DeliveryMethod, PaymentMethod } from "@forgemini/shared";
 import { useApp } from "../context/AppContext";
-import { MAGIC_SCHOOLS, TEXT } from "../i18n/translations";
+import { TEXT } from "../i18n/translations";
 import { StlViewer } from "../components/StlViewer";
 
 export const OrderPage: React.FC = () => {
@@ -39,12 +39,6 @@ export const OrderPage: React.FC = () => {
     return { uah, usd, qty };
   }, [cart]);
 
-  const schoolName = (id: string) => {
-    if (id === "none") return tAnvil.noMagic;
-    const found = MAGIC_SCHOOLS.find((s) => s.id === id);
-    return found ? (lang === "uk" ? found.uk : found.en) : id;
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (cart.length === 0) return;
@@ -69,6 +63,7 @@ export const OrderPage: React.FC = () => {
         miniatureSlug: item.miniatureSlug,
         miniatureTitle: lang === "uk" ? item.titleUk : item.titleEn,
         stlUrl: item.stlUrl,
+        frontYawDeg: item.frontYawDeg ?? 180,
         scaleMm: item.scaleMm,
         resinType: item.resinType,
         magicSchool: item.magicSchool,
@@ -168,8 +163,8 @@ export const OrderPage: React.FC = () => {
                 <div className="cart-thumb">
                   <StlViewer
                     stlUrl={item.stlUrl || "/models/01_oathsworn_paladin.stl"}
+                    frontYawDeg={item.frontYawDeg ?? 180}
                     theme={theme}
-                    magicSchool={item.magicSchool}
                     targetScaleMm={item.scaleMm}
                   />
                 </div>
@@ -181,7 +176,6 @@ export const OrderPage: React.FC = () => {
                   <div className="meta-pills">
                     <span className="meta-pill">{item.scaleMm} mm</span>
                     <span className="meta-pill">{tAnvil.resinOptions[item.resinType]}</span>
-                    <span className="meta-pill">{t.school}: {schoolName(item.magicSchool)}</span>
                     {item.dimensionsText && <span className="meta-pill">{item.dimensionsText}</span>}
                   </div>
                   {item.characterSummary && (
@@ -200,6 +194,7 @@ export const OrderPage: React.FC = () => {
                           miniatureTitleUk: item.titleUk,
                           miniatureTitleEn: item.titleEn,
                           stlUrl: item.stlUrl || prev.stlUrl,
+                          frontYawDeg: item.frontYawDeg ?? 180,
                           scaleMm: item.scaleMm,
                           resinType: item.resinType,
                           magicSchool: item.magicSchool,

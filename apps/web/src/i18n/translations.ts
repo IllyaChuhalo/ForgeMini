@@ -116,7 +116,7 @@ export const TEXT = {
     },
     anvil: {
       kicker: "КОВАДЛО 3D · МАЙСТЕРНЯ СКУЛЬПТОРА",
-      axisHint: "360° обертання (зберігається) · ±30° нахил у просторі екрану (пружина)",
+      axisHint: "360° горизонтально (зберігається) · ±30° вертикальний нахил (пружина)",
       dropHint: "Завантажити свій .STL файл",
       tabs: {
         builder: "Конструктор",
@@ -278,7 +278,7 @@ export const TEXT = {
     },
     anvil: {
       kicker: "ANVIL 3D · SCULPTOR STUDIO",
-      axisHint: "360° spin (persists) · ±30° screen-space tilt (springs back)",
+      axisHint: "360° horizontal spin (persists) · ±30° vertical pitch (springs back)",
       dropHint: "Upload custom .STL file",
       tabs: {
         builder: "Builder",

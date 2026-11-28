@@ -211,14 +211,14 @@ const SEED_MINIATURES: CreateMiniatureInput[] = [
   },
 ];
 
-async function ensureOrderColumn(columnName: string, alterClause: string): Promise<void> {
+async function ensureTableColumn(table: "orders" | "miniatures", columnName: string, alterClause: string): Promise<void> {
   const [rows] = await pool.query<mysql.RowDataPacket[]>(
     `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
-     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = ?`,
-    [columnName]
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
+    [table, columnName]
   );
   if (rows.length === 0) {
-    await pool.query(`ALTER TABLE orders ADD COLUMN ${alterClause}`);
+    await pool.query(`ALTER TABLE ${table} ADD COLUMN ${alterClause}`);
   }
 }
 
@@ -258,10 +258,13 @@ export async function initDatabase(): Promise<void> {
       price_usd INT NOT NULL DEFAULT 14,
       stl_url VARCHAR(255) NOT NULL,
       default_school VARCHAR(40) NOT NULL DEFAULT 'none',
+      front_yaw_deg INT NOT NULL DEFAULT 180,
       featured TINYINT(1) NOT NULL DEFAULT 0,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `);
+
+  await ensureTableColumn("miniatures", "front_yaw_deg", "front_yaw_deg INT NOT NULL DEFAULT 180 AFTER default_school");
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS orders (
@@ -288,22 +291,31 @@ export async function initDatabase(): Promise<void> {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `);
 
-  await ensureOrderColumn("user_id", "user_id INT NULL AFTER id");
-  await ensureOrderColumn("customer_phone", "customer_phone VARCHAR(60) NULL AFTER customer_email");
-  await ensureOrderColumn("delivery_method", "delivery_method VARCHAR(40) NOT NULL DEFAULT 'nova_poshta' AFTER customer_phone");
-  await ensureOrderColumn("payment_method", "payment_method VARCHAR(40) NOT NULL DEFAULT 'cod' AFTER delivery_method");
-  await ensureOrderColumn("status", "status VARCHAR(30) NOT NULL DEFAULT 'new' AFTER payment_method");
-  await ensureOrderColumn("items_json", "items_json TEXT NULL AFTER character_summary");
+  await ensureTableColumn("orders", "user_id", "user_id INT NULL AFTER id");
+  await ensureTableColumn("orders", "customer_phone", "customer_phone VARCHAR(60) NULL AFTER customer_email");
+  await ensureTableColumn("orders", "delivery_method", "delivery_method VARCHAR(40) NOT NULL DEFAULT 'nova_poshta' AFTER customer_phone");
+  await ensureTableColumn("orders", "payment_method", "payment_method VARCHAR(40) NOT NULL DEFAULT 'cod' AFTER delivery_method");
+  await ensureTableColumn("orders", "status", "status VARCHAR(30) NOT NULL DEFAULT 'new' AFTER payment_method");
+  await ensureTableColumn("orders", "items_json", "items_json TEXT NULL AFTER character_summary");
+
+  const adminEmail = (process.env.ADMIN_EMAIL || "admin@forgemini.local").trim().toLowerCase();
+  const envAdminPass = process.env.ADMIN_PASSWORD?.trim() || "";
+  const effectiveAdminPass = envAdminPass && !envAdminPass.startsWith("change_me_") ? envAdminPass : "";
 
   const [userRows] = await pool.query<mysql.RowDataPacket[]>("SELECT COUNT(*) AS cnt FROM users");
   if (Number(userRows[0]?.cnt ?? 0) === 0) {
     await pool.query(
       "INSERT INTO users (email, password_hash, name, role) VALUES (?, ?, ?, ?)",
-      ["admin@forgemini.local", hashPassword("ForgeAdmin2026!"), "Майстер Кузні", "admin"]
+      [adminEmail, hashPassword(effectiveAdminPass || "ForgeAdmin2026!"), "Майстер Кузні", "admin"]
     );
     await pool.query(
       "INSERT INTO users (email, password_hash, name, role) VALUES (?, ?, ?, ?)",
       ["hero@forgemini.local", hashPassword("HeroPass2026!"), "Олександр Гравець", "customer"]
+    );
+  } else if (effectiveAdminPass) {
+    await pool.query(
+      "UPDATE users SET email = ?, password_hash = ? WHERE role = 'admin' LIMIT 1",
+      [adminEmail, hashPassword(effectiveAdminPass)]
     );
   }
 

@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import express from "express";
 import cors from "cors";
 import mysql from "mysql2/promise";
@@ -24,6 +26,8 @@ import { generateOrMatch3D } from "./ai3d.js";
 const app = express();
 const PORT = Number(process.env.PORT || 4000);
 const VALID_STATUSES: OrderStatus[] = ["new", "printing", "cured", "shipped", "completed"];
+const UPLOADS_DIR = process.env.UPLOADS_DIR || "/app/uploads";
+fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
 app.use(cors());
 app.use(express.json({ limit: "2mb" }));
@@ -141,6 +145,56 @@ app.get("/api/auth/me", requireAuth, (req, res) => {
   res.json({ user: req.user });
 });
 
+/* ---------------- STL UPLOADS ---------------- */
+app.post(
+  "/api/uploads/stl",
+  requireAdmin,
+  express.raw({
+    type: ["application/octet-stream", "model/stl", "application/sla", "application/vnd.ms-pki.stl", "*/*"],
+    limit: "80mb",
+  }),
+  (req, res) => {
+    try {
+      const buf = req.body as Buffer;
+      if (!Buffer.isBuffer(buf) || buf.length < 84) {
+        res.status(400).json({ error: "Invalid or empty .stl payload (min 84 bytes)" });
+        return;
+      }
+      const rawName = String(req.headers["x-filename"] || "model.stl").replace(/\.stl$/i, "");
+      const safeSlug = rawName
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 64) || "model";
+      const fileName = `${Date.now()}_${safeSlug}.stl`;
+      fs.writeFileSync(path.join(UPLOADS_DIR, fileName), buf);
+      res.status(201).json({
+        url: `/api/uploads/${fileName}`,
+        filename: fileName,
+        sizeBytes: buf.length,
+      });
+    } catch (err) {
+      res.status(500).json({ error: String(err) });
+    }
+  }
+);
+
+app.get("/api/uploads/:filename", (req, res) => {
+  const filename = String(req.params.filename || "");
+  if (!/^[a-zA-Z0-9._-]+\.stl$/i.test(filename)) {
+    res.status(400).json({ error: "Invalid filename" });
+    return;
+  }
+  const fullPath = path.join(UPLOADS_DIR, filename);
+  if (!fs.existsSync(fullPath)) {
+    res.status(404).json({ error: "File not found" });
+    return;
+  }
+  res.setHeader("Content-Type", "model/stl");
+  res.setHeader("Cache-Control", "public, max-age=604800, immutable");
+  res.sendFile(fullPath);
+});
+
 /* ---------------- MINIATURES ---------------- */
 app.get("/api/miniatures", async (req, res) => {
   try {
@@ -176,8 +230,8 @@ app.post("/api/miniatures", requireAdmin, async (req, res) => {
       return;
     }
     const [result] = await pool.query<mysql.ResultSetHeader>(
-      `INSERT INTO miniatures (slug, name_uk, name_en, desc_uk, desc_en, category, scale_mm, price_uah, price_usd, stl_url, default_school, featured)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO miniatures (slug, name_uk, name_en, desc_uk, desc_en, category, scale_mm, price_uah, price_usd, stl_url, default_school, front_yaw_deg, featured)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         m.slug.trim(),
         m.name_uk.trim(),
@@ -190,6 +244,7 @@ app.post("/api/miniatures", requireAdmin, async (req, res) => {
         Number(m.price_usd || 14),
         m.stl_url.trim(),
         m.default_school || "none",
+        typeof m.front_yaw_deg === "number" ? m.front_yaw_deg : 0,
         m.featured ? 1 : 0,
       ]
     );
@@ -215,6 +270,7 @@ app.put("/api/miniatures/:id", requireAdmin, async (req, res) => {
          scale_mm = COALESCE(?, scale_mm),
          stl_url = COALESCE(?, stl_url),
          default_school = COALESCE(?, default_school),
+         front_yaw_deg = COALESCE(?, front_yaw_deg),
          featured = COALESCE(?, featured)
        WHERE id = ?`,
       [
@@ -228,6 +284,7 @@ app.put("/api/miniatures/:id", requireAdmin, async (req, res) => {
         m.scale_mm ?? null,
         m.stl_url ?? null,
         m.default_school ?? null,
+        typeof m.front_yaw_deg === "number" ? m.front_yaw_deg : null,
         typeof m.featured === "boolean" ? (m.featured ? 1 : 0) : null,
         id,
       ]
