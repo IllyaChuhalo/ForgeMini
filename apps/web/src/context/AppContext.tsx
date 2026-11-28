@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type {
   AuthUser,
@@ -12,6 +12,8 @@ import type {
 } from "@forgemini/shared";
 
 export type PageId = "home" | "catalog" | "anvil" | "order" | "account" | "admin";
+export const PRIMARY_TABS: PageId[] = ["home", "catalog", "anvil", "order", "account"];
+export type NavDirection = "forward" | "backward" | "none";
 
 export interface ThemeTransitionOrigin {
   x: number;
@@ -102,6 +104,7 @@ interface AppContextValue {
   theme: Theme;
   toggleTheme: (target?: Theme, origin?: ThemeTransitionOrigin) => void;
   page: PageId;
+  navDirection: NavDirection;
   setPage: (p: PageId) => void;
   miniatures: Miniature[];
   refreshMiniatures: () => Promise<void>;
@@ -140,7 +143,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [systemTheme, setSystemTheme] = useState<Theme>(getSystemTheme);
   const theme: Theme = themeOverride ?? systemTheme;
 
-  const [page, setPage] = useState<PageId>("home");
+  const [page, setPageState] = useState<PageId>("home");
+  const [navDirection, setNavDirection] = useState<NavDirection>("none");
+  const pageRef = useRef<PageId>("home");
+
+  const setPage = useCallback((nextPage: PageId) => {
+    const prev = pageRef.current;
+    if (nextPage === prev) return;
+    const prevIdx = PRIMARY_TABS.indexOf(prev === "admin" ? "account" : prev);
+    const nextIdx = PRIMARY_TABS.indexOf(nextPage === "admin" ? "account" : nextPage);
+    if (prevIdx !== -1 && nextIdx !== -1 && nextIdx !== prevIdx) {
+      setNavDirection(nextIdx > prevIdx ? "forward" : "backward");
+    } else {
+      setNavDirection("none");
+    }
+    pageRef.current = nextPage;
+    setPageState(nextPage);
+  }, []);
   const [miniatures, setMiniatures] = useState<Miniature[]>([]);
   const [forge, setForge] = useState<SelectedForgeConfig>(DEFAULT_FORGE);
 
@@ -413,6 +432,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         theme,
         toggleTheme,
         page,
+        navDirection,
         setPage,
         miniatures,
         refreshMiniatures,

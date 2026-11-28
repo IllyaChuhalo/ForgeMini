@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useApp, type PageId, type ThemeTransitionOrigin } from "../context/AppContext";
 import { TEXT } from "../i18n/translations";
 
@@ -15,10 +15,51 @@ export const Header: React.FC = () => {
   const t = TEXT[lang];
 
   const settingsRef = useRef<HTMLDivElement>(null);
+  const navListRef = useRef<HTMLUListElement>(null);
+  const indicatorRef = useRef<HTMLSpanElement>(null);
   const [fallbackOpen, setFallbackOpen] = useState(false);
 
   const supportsPopover =
     typeof HTMLElement !== "undefined" && Object.hasOwn(HTMLElement.prototype, "popover");
+
+  const updateDesktopIndicator = useCallback(() => {
+    const list = navListRef.current;
+    const ind = indicatorRef.current;
+    if (!list || !ind) return;
+    const activeBtn = list.querySelector<HTMLElement>(".nav-btn.active");
+    if (!activeBtn) {
+      ind.style.opacity = "0";
+      return;
+    }
+    ind.style.transform = `translate3d(${activeBtn.offsetLeft}px, 0, 0)`;
+    ind.style.width = `${activeBtn.offsetWidth}px`;
+    ind.style.opacity = "1";
+  }, []);
+
+  useLayoutEffect(() => {
+    updateDesktopIndicator();
+  }, [updateDesktopIndicator, page, lang, user?.role, cartCount]);
+
+  useEffect(() => {
+    const list = navListRef.current;
+    if (!list) return;
+    let raf = 0;
+    const schedule = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(updateDesktopIndicator);
+    };
+    let obs: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      obs = new ResizeObserver(schedule);
+      obs.observe(list);
+    }
+    window.addEventListener("resize", schedule);
+    return () => {
+      obs?.disconnect();
+      window.removeEventListener("resize", schedule);
+      cancelAnimationFrame(raf);
+    };
+  }, [updateDesktopIndicator]);
 
   useEffect(() => {
     const el = settingsRef.current;
@@ -166,7 +207,8 @@ export const Header: React.FC = () => {
 
         {/* Desktop inline primary navigation */}
         <nav className="desktop-nav" aria-label="Primary">
-          <ul className="nav-list">
+          <ul ref={navListRef} className="nav-list">
+            <span ref={indicatorRef} className="desktop-nav-indicator" aria-hidden="true" />
             {navItems.map((item) => (
               <li key={item.id}>
                 <button
