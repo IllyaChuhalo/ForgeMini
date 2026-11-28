@@ -108,11 +108,12 @@ export const AuthPage: React.FC = () => {
   return (
     <main className="container" style={{ paddingBottom: 64 }}>
       <div className="auth-card">
-        <div className="seg-control" style={{ width: "100%", marginBottom: 18 }}>
-          <button className={`seg-btn ${mode === "login" ? "active" : ""}`} style={{ flex: 1 }} onClick={() => { setMode("login"); setError(""); }}>
+        <div className="seg-control" data-active-index={mode === "login" ? 0 : 1} style={{ width: "100%", marginBottom: 18 }}>
+          <span className="seg-thumb" aria-hidden="true" />
+          <button type="button" className={`seg-btn ${mode === "login" ? "active" : ""}`} onClick={() => { setMode("login"); setError(""); }}>
             {t.loginTab}
           </button>
-          <button className={`seg-btn ${mode === "register" ? "active" : ""}`} style={{ flex: 1 }} onClick={() => { setMode("register"); setError(""); }}>
+          <button type="button" className={`seg-btn ${mode === "register" ? "active" : ""}`} onClick={() => { setMode("register"); setError(""); }}>
             {t.registerTab}
           </button>
         </div>

@@ -3,17 +3,27 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>ForgeMini — 3D D&amp;D Miniature Workshop</title>
+    <meta name="color-scheme" content="light dark" />
     <script>
       (function () {
-        if (localStorage.getItem("fg_theme") === "night") {
-          document.documentElement.classList.add("night");
-          document.documentElement.style.colorScheme = "dark";
-        } else {
-          document.documentElement.style.colorScheme = "light";
-        }
+        try {
+          var stored = localStorage.getItem("fg_theme");
+          var meta = document.querySelector('meta[name="color-scheme"]');
+          if (stored === "night") {
+            if (meta) meta.setAttribute("content", "dark");
+            document.documentElement.classList.add("night");
+          } else if (stored === "day") {
+            if (meta) meta.setAttribute("content", "light");
+          } else {
+            if (meta) meta.setAttribute("content", "light dark");
+            if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+              document.documentElement.classList.add("night");
+            }
+          }
+        } catch (e) {}
       })();
     </script>
+    <title>ForgeMini — 3D D&amp;D Miniature Workshop</title>
   </head>
   <body>
     <div id="root"></div>

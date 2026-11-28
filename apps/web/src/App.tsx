@@ -1,6 +1,7 @@
 import React from "react";
 import { AppProvider, useApp } from "./context/AppContext";
 import { Header } from "./components/Header";
+import { MobileBottomNav } from "./components/MobileBottomNav";
 import { HomePage } from "./pages/HomePage";
 import { CatalogPage } from "./pages/CatalogPage";
 import { AnvilPage } from "./pages/AnvilPage";
@@ -28,6 +29,7 @@ const Shell: React.FC = () => {
           <span>React + TypeScript + Three.js + Node.js + MySQL</span>
         </div>
       </footer>
+      <MobileBottomNav />
     </div>
   );
 };

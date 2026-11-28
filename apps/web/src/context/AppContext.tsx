@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { flushSync } from "react-dom";
 import type {
   AuthUser,
   Lang,
@@ -11,6 +12,11 @@ import type {
 } from "@forgemini/shared";
 
 export type PageId = "home" | "catalog" | "anvil" | "order" | "account" | "admin";
+
+export interface ThemeTransitionOrigin {
+  x: number;
+  y: number;
+}
 
 export interface SelectedForgeConfig {
   miniatureSlug: string;
@@ -44,11 +50,57 @@ export function computeForgePrice(scale: PrintScale, resin: ResinType, school: M
   };
 }
 
+function getSystemTheme(): Theme {
+  if (typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches) {
+    return "night";
+  }
+  return "day";
+}
+
+function getStoredThemeOverride(): Theme | null {
+  try {
+    const val = localStorage.getItem("fg_theme");
+    return val === "day" || val === "night" ? val : null;
+  } catch {
+    return null;
+  }
+}
+
+function detectDefaultLang(): Lang {
+  try {
+    const stored = localStorage.getItem("fg_lang");
+    if (stored === "uk" || stored === "en") return stored;
+  } catch {
+    /* ignore */
+  }
+  if (typeof navigator !== "undefined") {
+    const langs =
+      Array.isArray(navigator.languages) && navigator.languages.length > 0
+        ? navigator.languages
+        : [navigator.language];
+    const primary = (langs[0] || "").toLowerCase();
+    if (primary === "uk" || primary.startsWith("uk-")) {
+      return "uk";
+    }
+  }
+  return "en";
+}
+
+function syncDocumentTheme(effectiveTheme: Theme, override: Theme | null): void {
+  const isNight = effectiveTheme === "night";
+  document.documentElement.classList.toggle("night", isNight);
+  document.body.classList.toggle("night", isNight);
+  const meta = document.querySelector('meta[name="color-scheme"]');
+  if (meta) {
+    meta.setAttribute("content", override === "night" ? "dark" : override === "day" ? "light" : "light dark");
+  }
+}
+
 interface AppContextValue {
   lang: Lang;
   setLang: (l: Lang) => void;
   theme: Theme;
-  toggleTheme: (target?: Theme) => void;
+  toggleTheme: (target?: Theme, origin?: ThemeTransitionOrigin) => void;
   page: PageId;
   setPage: (p: PageId) => void;
   miniatures: Miniature[];
@@ -83,13 +135,22 @@ const DEFAULT_FORGE: SelectedForgeConfig = {
 const AppContext = createContext<AppContextValue | null>(null);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [lang, setLang] = useState<Lang>(() => (localStorage.getItem("fg_lang") === "en" ? "en" : "uk"));
-  const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem("fg_theme") === "night" ? "night" : "day"));
+  const [lang, setLangState] = useState<Lang>(detectDefaultLang);
+  const [themeOverride, setThemeOverride] = useState<Theme | null>(getStoredThemeOverride);
+  const [systemTheme, setSystemTheme] = useState<Theme>(getSystemTheme);
+  const theme: Theme = themeOverride ?? systemTheme;
+
   const [page, setPage] = useState<PageId>("home");
   const [miniatures, setMiniatures] = useState<Miniature[]>([]);
   const [forge, setForge] = useState<SelectedForgeConfig>(DEFAULT_FORGE);
 
-  const [authToken, setAuthToken] = useState<string | null>(() => localStorage.getItem("fg_token"));
+  const [authToken, setAuthToken] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem("fg_token");
+    } catch {
+      return null;
+    }
+  });
   const [user, setUser] = useState<AuthUser | null>(null);
 
   const [cart, setCart] = useState<CartItem[]>(() => {
@@ -105,20 +166,53 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return [];
   });
 
+  const setLang = useCallback((nextLang: Lang) => {
+    setLangState(nextLang);
+    try {
+      localStorage.setItem("fg_lang", nextLang);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
   useEffect(() => {
-    localStorage.setItem("fg_lang", lang);
+    document.documentElement.lang = lang;
   }, [lang]);
 
   useEffect(() => {
-    localStorage.setItem("fg_theme", theme);
-    const isNight = theme === "night";
-    document.documentElement.classList.toggle("night", isNight);
-    document.body.classList.toggle("night", isNight);
-    document.documentElement.style.colorScheme = isNight ? "dark" : "light";
-  }, [theme]);
+    syncDocumentTheme(theme, themeOverride);
+  }, [theme, themeOverride]);
+
+  // Track OS color scheme changes live without retroactively wiping an explicit override
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = (e: MediaQueryListEvent) => {
+      setSystemTheme(e.matches ? "night" : "day");
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  // Keep overrides synchronized across browser tabs
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === "fg_theme") {
+        setThemeOverride(e.newValue === "day" || e.newValue === "night" ? e.newValue : null);
+      } else if (e.key === "fg_lang" && (e.newValue === "uk" || e.newValue === "en")) {
+        setLangState(e.newValue);
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
 
   useEffect(() => {
-    localStorage.setItem("fg_cart", JSON.stringify(cart));
+    try {
+      localStorage.setItem("fg_cart", JSON.stringify(cart));
+    } catch {
+      /* ignore */
+    }
   }, [cart]);
 
   useEffect(() => {
@@ -132,7 +226,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       .then((res) => (res.ok ? res.json() : Promise.reject()))
       .then((data: { user: AuthUser }) => setUser(data.user))
       .catch(() => {
-        localStorage.removeItem("fg_token");
+        try {
+          localStorage.removeItem("fg_token");
+        } catch {
+          /* ignore */
+        }
         setAuthToken(null);
         setUser(null);
       });
@@ -154,18 +252,87 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     refreshMiniatures();
   }, []);
 
-  const toggleTheme = (target?: Theme) => {
-    setTheme((prev) => (target ? target : prev === "day" ? "night" : "day"));
-  };
+  const toggleTheme = useCallback(
+    (target?: Theme, origin?: ThemeTransitionOrigin) => {
+      const nextTheme: Theme = target ?? (theme === "day" ? "night" : "day");
+      if (nextTheme === theme) return;
+
+      const currentSys = getSystemTheme();
+      const nextOverride: Theme | null = nextTheme === currentSys ? null : nextTheme;
+      try {
+        if (nextOverride === null) {
+          localStorage.removeItem("fg_theme");
+        } else {
+          localStorage.setItem("fg_theme", nextOverride);
+        }
+      } catch {
+        /* ignore */
+      }
+
+      const applyThemeDom = () => {
+        flushSync(() => {
+          setThemeOverride(nextOverride);
+        });
+        syncDocumentTheme(nextTheme, nextOverride);
+      };
+
+      const prefersReduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+      const startVt = (document as Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void> } })
+        .startViewTransition;
+
+      if (prefersReduced || typeof startVt !== "function") {
+        applyThemeDom();
+        return;
+      }
+
+      const x = origin?.x ?? window.innerWidth - 96;
+      const y = origin?.y ?? 36;
+      const endRadius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+
+      const root = document.documentElement;
+      root.style.setProperty("--theme-x", `${x}px`);
+      root.style.setProperty("--theme-y", `${y}px`);
+      root.style.setProperty("--theme-r", `${endRadius}px`);
+      root.classList.add("theme-transitioning");
+
+      const waveRing = document.createElement("div");
+      waveRing.className = "theme-wave-ring";
+      waveRing.style.setProperty("--theme-x", `${x}px`);
+      waveRing.style.setProperty("--theme-y", `${y}px`);
+      waveRing.style.setProperty("--theme-r", `${endRadius}px`);
+      document.body.appendChild(waveRing);
+
+      try {
+        const transition = startVt.call(document, applyThemeDom);
+        transition.finished.finally(() => {
+          root.classList.remove("theme-transitioning");
+          waveRing.remove();
+        });
+      } catch {
+        root.classList.remove("theme-transitioning");
+        waveRing.remove();
+        applyThemeDom();
+      }
+    },
+    [theme]
+  );
 
   const login = (token: string, nextUser: AuthUser) => {
-    localStorage.setItem("fg_token", token);
+    try {
+      localStorage.setItem("fg_token", token);
+    } catch {
+      /* ignore */
+    }
     setAuthToken(token);
     setUser(nextUser);
   };
 
   const logout = () => {
-    localStorage.removeItem("fg_token");
+    try {
+      localStorage.removeItem("fg_token");
+    } catch {
+      /* ignore */
+    }
     setAuthToken(null);
     setUser(null);
     if (page === "admin") setPage("home");
@@ -200,7 +367,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       titleUk: m.name_uk,
       titleEn: m.name_en,
       stlUrl: m.stl_url,
-      frontYawDeg: m.front_yaw_deg ?? 180,
+      frontYawDeg: m.front_yaw_deg ?? 0,
       scaleMm: m.scale_mm,
       resinType: "grey_8k",
       magicSchool: "none",
@@ -238,7 +405,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       miniatureTitleUk: m.name_uk,
       miniatureTitleEn: m.name_en,
       stlUrl: m.stl_url,
-      frontYawDeg: m.front_yaw_deg ?? 180,
+      frontYawDeg: m.front_yaw_deg ?? 0,
       customStlBuffer: undefined,
       customStlName: undefined,
       scaleMm: m.scale_mm,

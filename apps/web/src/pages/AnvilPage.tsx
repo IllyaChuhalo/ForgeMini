@@ -375,17 +375,18 @@ export const AnvilPage: React.FC = () => {
           {tab === "ai3d" && (
             <div className="panel-sec" style={{ borderBottom: "none" }}>
               <div style={{ marginBottom: 14 }}>
-                <div className="seg-control" style={{ width: "100%", justifyContent: "stretch" }}>
+                <div className="seg-control" data-active-index={aiMode === "text" ? 0 : 1} style={{ width: "100%" }}>
+                  <span className="seg-thumb" aria-hidden="true" />
                   <button
+                    type="button"
                     className={`seg-btn ${aiMode === "text" ? "active" : ""}`}
-                    style={{ flex: 1 }}
                     onClick={() => setAiMode("text")}
                   >
                     {t.aiModeText}
                   </button>
                   <button
+                    type="button"
                     className={`seg-btn ${aiMode === "image" ? "active" : ""}`}
-                    style={{ flex: 1 }}
                     onClick={() => setAiMode("image")}
                   >
                     {t.aiModeArt}

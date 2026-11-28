@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import type { PrintScale, Theme } from "@forgemini/shared";
@@ -22,6 +22,14 @@ export interface StlMetrics {
   triangles: number;
 }
 
+export interface ProceduralLightConfig {
+  x: number;
+  y: number;
+  z: number;
+  intensityScale: number;
+  flicker?: boolean;
+}
+
 interface StlViewerProps {
   stlUrl?: string;
   customBuffer?: ArrayBuffer;
@@ -30,6 +38,7 @@ interface StlViewerProps {
   frontYawDeg?: number;
   targetScaleMm?: PrintScale;
   allowPageScroll?: boolean;
+  lightConfig?: ProceduralLightConfig;
   onMetrics?: (m: StlMetrics) => void;
   className?: string;
 }
@@ -56,7 +65,7 @@ function getSharedRenderer(w: number, h: number): THREE.WebGLRenderer {
     sharedRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     sharedRenderer.outputColorSpace = THREE.SRGBColorSpace;
     sharedRenderer.toneMapping = THREE.ACESFilmicToneMapping;
-    sharedRenderer.toneMappingExposure = 1.05;
+    sharedRenderer.toneMappingExposure = 1.02;
   }
   if (w !== lastRendererW || h !== lastRendererH) {
     sharedRenderer.setSize(w, h, false);
@@ -73,8 +82,8 @@ function getContactShadowTexture(): THREE.CanvasTexture {
   canvas.height = 128;
   const ctx = canvas.getContext("2d")!;
   const grad = ctx.createRadialGradient(64, 64, 8, 64, 64, 62);
-  grad.addColorStop(0, "rgba(0, 0, 0, 0.52)");
-  grad.addColorStop(0.55, "rgba(0, 0, 0, 0.22)");
+  grad.addColorStop(0, "rgba(0, 0, 0, 0.5)");
+  grad.addColorStop(0.55, "rgba(0, 0, 0, 0.2)");
   grad.addColorStop(1, "rgba(0, 0, 0, 0)");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 128, 128);
@@ -162,6 +171,7 @@ export const StlViewer: React.FC<StlViewerProps> = ({
   frontYawDeg = 0,
   targetScaleMm = 32,
   allowPageScroll = false,
+  lightConfig,
   onMetrics,
   className = "",
 }) => {
@@ -173,6 +183,7 @@ export const StlViewer: React.FC<StlViewerProps> = ({
   const [loading, setLoading] = useState(() => !syncCached);
   const [geomVersion, setGeomVersion] = useState(0);
 
+  const isVisibleRef = useRef(true);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const tiltGroupRef = useRef<THREE.Group | null>(null);
@@ -186,6 +197,15 @@ export const StlViewer: React.FC<StlViewerProps> = ({
     fill: THREE.DirectionalLight;
     rim: THREE.DirectionalLight;
   } | null>(null);
+
+  const lightPropsRef = useRef({
+    theme,
+    x: lightConfig?.x ?? 3.2,
+    y: lightConfig?.y ?? 5.0,
+    z: lightConfig?.z ?? 3.8,
+    intensityScale: lightConfig?.intensityScale ?? 1.0,
+    flicker: Boolean(lightConfig?.flicker),
+  });
 
   // Pure 2-axis physics:
   // horizontal drag -> Y turntable spin (360deg persistent)
@@ -203,19 +223,55 @@ export const StlViewer: React.FC<StlViewerProps> = ({
     needsDraw: true,
   });
 
+  const renderNow = useCallback(() => {
+    const wrap = wrapRef.current;
+    const canvas = canvasRef.current;
+    const scene = sceneRef.current;
+    const camera = cameraRef.current;
+    const tiltGroup = tiltGroupRef.current;
+    const spinGroup = spinGroupRef.current;
+    if (!wrap || !canvas || !scene || !camera || !tiltGroup || !spinGroup) return;
+
+    const w = Math.max(96, Math.floor(wrap.clientWidth));
+    const h = Math.max(96, Math.floor(wrap.clientHeight));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+    }
+
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+
+    const st = rotState.current;
+    tiltGroup.rotation.x = st.tiltX;
+    tiltGroup.rotation.z = 0;
+    spinGroup.rotation.y = st.yaw;
+
+    const renderer = getSharedRenderer(w, h);
+    renderer.render(scene, camera);
+
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(renderer.domElement, 0, 0, canvas.width, canvas.height);
+    }
+  }, []);
+
   useEffect(() => {
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
     camera.position.set(0, 1.5, 4.35);
     camera.lookAt(0, 0.92, 0);
 
-    const hemi = new THREE.HemisphereLight(0xfff7ea, 0x4b4640, 0.95);
-    const key = new THREE.DirectionalLight(0xfff1dc, 1.75);
-    key.position.set(3.2, 5.2, 3.8);
-    const fill = new THREE.DirectionalLight(0xe2e8f0, 0.55);
-    fill.position.set(-3.2, 2.0, 2.8);
-    const rim = new THREE.DirectionalLight(0xdbeafe, 0.9);
-    rim.position.set(-3.6, 3.4, -3.2);
+    const hemi = new THREE.HemisphereLight(0xfffcf6, 0x7c756c, 0.94);
+    const key = new THREE.DirectionalLight(0xfff8ec, 1.62);
+    key.position.set(3.2, 5.0, 3.8);
+    const fill = new THREE.DirectionalLight(0xf0ede6, 0.42);
+    fill.position.set(-3.2, 2.0, 2.6);
+    const rim = new THREE.DirectionalLight(0xf5efe6, 0.55);
+    rim.position.set(-3.6, 3.2, -2.8);
     scene.add(hemi, key, fill, rim);
 
     const tiltGroup = new THREE.Group();
@@ -232,7 +288,7 @@ export const StlViewer: React.FC<StlViewerProps> = ({
     const shadowMat = new THREE.MeshBasicMaterial({
       map: getContactShadowTexture(),
       transparent: true,
-      opacity: 0.34,
+      opacity: 0.3,
       depthWrite: false,
     });
     const shadow = new THREE.Mesh(shadowGeom, shadowMat);
@@ -259,23 +315,22 @@ export const StlViewer: React.FC<StlViewerProps> = ({
     };
   }, []);
 
-  // Observe viewport visibility so off-screen catalog STL files lazy-load smoothly
+  // Track both lazy-load activation and active screen visibility (for candle flicker throttling)
   useEffect(() => {
-    if (customBuffer || (!customBuffer && stlUrl && resolvedModelCache.has(stlUrl))) {
-      setInView(true);
-      return;
-    }
     const el = wrapRef.current;
     if (!el || typeof IntersectionObserver === "undefined") {
       setInView(true);
+      isVisibleRef.current = true;
       return;
+    }
+    if (customBuffer || (stlUrl && resolvedModelCache.has(stlUrl))) {
+      setInView(true);
     }
     const obs = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setInView(true);
-          obs.disconnect();
-        }
+        const visible = entries.some((e) => e.isIntersecting);
+        isVisibleRef.current = visible;
+        if (visible) setInView(true);
       },
       { rootMargin: "250px" }
     );
@@ -308,10 +363,11 @@ export const StlViewer: React.FC<StlViewerProps> = ({
         (meshRef.current.material as THREE.Material).dispose();
       }
 
+      const isNight = lightPropsRef.current.theme === "night";
       const mat = new THREE.MeshStandardMaterial({
-        color: 0xbcb7ae,
-        roughness: 0.42,
-        metalness: 0.08,
+        color: isNight ? 0xc2bcb3 : 0xbcb7ae,
+        roughness: isNight ? 0.46 : 0.48,
+        metalness: isNight ? 0.05 : 0.04,
       });
       const mesh = new THREE.Mesh(model.normalizedGeom, mat);
       mesh.rotation.y = (frontYawDeg * Math.PI) / 180;
@@ -366,58 +422,81 @@ export const StlViewer: React.FC<StlViewerProps> = ({
     }
   }, [frontYawDeg, geomVersion]);
 
-  // Update lighting & contact shadow on Day/Night switch
-  useEffect(() => {
+  // Synchronously update studio / warm candlelight palette + directional vector so view transitions capture fresh canvases
+  useLayoutEffect(() => {
+    const lx = lightConfig?.x ?? 3.2;
+    const ly = lightConfig?.y ?? 5.0;
+    const lz = lightConfig?.z ?? 3.8;
+    const scale = lightConfig?.intensityScale ?? 1.0;
+
+    lightPropsRef.current = {
+      theme,
+      x: lx,
+      y: ly,
+      z: lz,
+      intensityScale: scale,
+      flicker: Boolean(lightConfig?.flicker),
+    };
+
     const lights = lightsRef.current;
     if (lights) {
+      lights.key.position.set(lx, ly, lz);
+
       if (theme === "night") {
-        lights.hemi.color.setHex(0x8fa8e0);
-        lights.hemi.groundColor.setHex(0x281e18);
-        lights.hemi.intensity = 0.85;
-        lights.key.color.setHex(0xff9b54);
-        lights.key.position.set(3.8, 3.6, 3.2);
-        lights.key.intensity = 2.05;
-        lights.fill.color.setHex(0x64748b);
-        lights.fill.intensity = 0.42;
-        lights.rim.color.setHex(0x7aa2ff);
-        lights.rim.position.set(-4.0, 3.6, -2.2);
-        lights.rim.intensity = 1.25;
+        // Calm warm 3000K candlelight + neutral charcoal bounce (zero blue, zero harsh orange)
+        lights.hemi.color.setHex(0xd8cfc2);
+        lights.hemi.groundColor.setHex(0x2e2a26);
+        lights.hemi.intensity = 0.62;
+        lights.key.color.setHex(0xffe9c8);
+        lights.key.intensity = 1.72 * scale;
+        lights.fill.color.setHex(0x8c8276);
+        lights.fill.position.set(-3.0, 1.8, 2.4);
+        lights.fill.intensity = 0.34;
+        lights.rim.color.setHex(0xd2c6b4);
+        lights.rim.position.set(-3.4, 3.0, -2.8);
+        lights.rim.intensity = 0.52;
       } else {
-        lights.hemi.color.setHex(0xfff9f0);
-        lights.hemi.groundColor.setHex(0x6a6157);
-        lights.hemi.intensity = 1.05;
-        lights.key.color.setHex(0xfff3e0);
-        lights.key.position.set(3.2, 5.2, 3.8);
-        lights.key.intensity = 1.72;
-        lights.fill.color.setHex(0xe2e8f0);
-        lights.fill.intensity = 0.56;
-        lights.rim.color.setHex(0xdfeaf7);
-        lights.rim.position.set(-3.8, 3.0, -2.8);
-        lights.rim.intensity = 0.85;
+        lights.hemi.color.setHex(0xfffcf6);
+        lights.hemi.groundColor.setHex(0x7c756c);
+        lights.hemi.intensity = 0.94;
+        lights.key.color.setHex(0xfff8ec);
+        lights.key.intensity = 1.62 * scale;
+        lights.fill.color.setHex(0xf0ede6);
+        lights.fill.position.set(-3.2, 2.0, 2.6);
+        lights.fill.intensity = 0.42;
+        lights.rim.color.setHex(0xf5efe6);
+        lights.rim.position.set(-3.6, 3.2, -2.8);
+        lights.rim.intensity = 0.55;
       }
     }
+
     if (meshRef.current) {
       const mMat = meshRef.current.material as THREE.MeshStandardMaterial;
-      mMat.color.setHex(theme === "night" ? 0xc4bfb6 : 0xb7b2a9);
+      mMat.color.setHex(theme === "night" ? 0xc2bcb3 : 0xbcb7ae);
+      mMat.roughness = theme === "night" ? 0.46 : 0.48;
+      mMat.metalness = theme === "night" ? 0.05 : 0.04;
     }
+
     if (shadowRef.current) {
-      (shadowRef.current.material as THREE.MeshBasicMaterial).opacity = theme === "night" ? 0.48 : 0.3;
+      shadowRef.current.position.set(-lx * 0.035, 0.005, -lz * 0.015);
+      (shadowRef.current.material as THREE.MeshBasicMaterial).opacity = theme === "night" ? 0.46 : 0.3;
     }
-    rotState.current.needsDraw = true;
-  }, [theme, geomVersion]);
+
+    rotState.current.needsDraw = false;
+    renderNow();
+  }, [theme, lightConfig?.x, lightConfig?.y, lightConfig?.z, lightConfig?.intensityScale, lightConfig?.flicker, geomVersion, renderNow]);
 
   useEffect(() => {
     let raf = 0;
+    let lastFlickerMs = 0;
+    const prefersReduced =
+      typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-    const drawFrame = () => {
+    const drawFrame = (now: number) => {
       raf = requestAnimationFrame(drawFrame);
       const wrap = wrapRef.current;
       const canvas = canvasRef.current;
-      const scene = sceneRef.current;
-      const camera = cameraRef.current;
-      const tiltGroup = tiltGroupRef.current;
-      const spinGroup = spinGroupRef.current;
-      if (!wrap || !canvas || !scene || !camera || !tiltGroup || !spinGroup) return;
+      if (!wrap || !canvas || !sceneRef.current) return;
 
       const st = rotState.current;
       if (autoSpin && !st.dragging) {
@@ -431,34 +510,30 @@ export const StlViewer: React.FC<StlViewerProps> = ({
         st.needsDraw = true;
       }
 
+      const lp = lightPropsRef.current;
+      if (
+        lp.theme === "night" &&
+        lp.flicker &&
+        isVisibleRef.current &&
+        !document.hidden &&
+        !prefersReduced &&
+        lightsRef.current &&
+        now - lastFlickerMs >= 55
+      ) {
+        lastFlickerMs = now;
+        // Organic gentle candle breathing well under 3 Hz threshold
+        const flicker =
+          1 +
+          0.038 * Math.sin(now * 0.0042) +
+          0.022 * Math.sin(now * 0.0073 + 1.1) +
+          0.012 * Math.sin(now * 0.0115 + 2.3);
+        lightsRef.current.key.intensity = 1.72 * lp.intensityScale * flicker;
+        st.needsDraw = true;
+      }
+
       if (!st.needsDraw) return;
       st.needsDraw = false;
-
-      const w = Math.max(96, Math.floor(wrap.clientWidth));
-      const h = Math.max(96, Math.floor(wrap.clientHeight));
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-
-      if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
-        canvas.width = Math.floor(w * dpr);
-        canvas.height = Math.floor(h * dpr);
-      }
-
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-
-      // Strictly 2-axis transform: screen-space pitch X + vertical turntable Y (zero Z roll)
-      tiltGroup.rotation.x = st.tiltX;
-      tiltGroup.rotation.z = 0;
-      spinGroup.rotation.y = st.yaw;
-
-      const renderer = getSharedRenderer(w, h);
-      renderer.render(scene, camera);
-
-      const ctx = canvas.getContext("2d");
-      if (ctx) {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(renderer.domElement, 0, 0, canvas.width, canvas.height);
-      }
+      renderNow();
     };
 
     const onResize = () => {
@@ -471,7 +546,7 @@ export const StlViewer: React.FC<StlViewerProps> = ({
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", onResize);
     };
-  }, [autoSpin]);
+  }, [autoSpin, renderNow]);
 
   const MAX_TILT = (30 * Math.PI) / 180;
 
