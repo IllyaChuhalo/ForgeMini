@@ -101,6 +101,11 @@ export const AuthPage: React.FC = () => {
             ))}
           </div>
         )}
+
+        <div className="account-legal-note">
+          <span>© 2026 ForgeMini · Miniatures by MZ4250 (CC BY / CC BY-NC) · 8K SLA Printing</span>
+          <span>React + TypeScript + Three.js + Node.js + MySQL</span>
+        </div>
       </main>
     );
   }
@@ -163,6 +168,11 @@ export const AuthPage: React.FC = () => {
             </button>
           </div>
         </div>
+      </div>
+
+      <div className="account-legal-note" style={{ maxWidth: 460, margin: "0 auto" }}>
+        <span>© 2026 ForgeMini · Miniatures by MZ4250 (CC BY / CC BY-NC) · 8K SLA Printing</span>
+        <span>React + TypeScript + Three.js + Node.js + MySQL</span>
       </div>
     </main>
   );

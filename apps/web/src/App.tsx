@@ -23,12 +23,6 @@ const Shell: React.FC = () => {
         {page === "account" && <AuthPage />}
         {page === "admin" && <AdminPage />}
       </div>
-      <footer className="site-footer">
-        <div className="container footer-inner">
-          <span>© 2026 ForgeMini · Miniatures by MZ4250 (CC BY / CC BY-NC) · 8K SLA Printing</span>
-          <span>React + TypeScript + Three.js + Node.js + MySQL</span>
-        </div>
-      </footer>
       <MobileBottomNav />
     </div>
   );

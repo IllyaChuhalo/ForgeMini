@@ -211,7 +211,7 @@ p, li {
   max-width: 1280px;
   width: 100%;
   margin: 0 auto;
-  padding: 0 clamp(14px, 4vw, 54px);
+  padding: 0 clamp(22px, 5.5vw, 54px);
 }
 
 /* Header: Desktop Inline Nav + Compact Mobile Settings Popover */
@@ -362,7 +362,7 @@ body.night .brand img {
   inset: auto;
   inset-block-start: calc(4.25rem + env(safe-area-inset-top, 0px));
   inset-block-start: anchor(--settings-button bottom);
-  inset-inline-end: max(0.875rem, env(safe-area-inset-right, 0px));
+  inset-inline-end: max(22px, env(safe-area-inset-right, 0px));
   inline-size: min(86dvw, 18.5rem);
   max-inline-size: calc(100dvw - 1.75rem);
   block-size: fit-content;
@@ -1572,19 +1572,17 @@ body.night .workshop-candle-btn {
   gap: 10px;
 }
 
-.site-footer {
+.account-legal-note {
+  margin-top: 28px;
+  padding-top: 16px;
   border-top: 1px solid var(--hairline);
-  padding: 18px 0 max(18px, env(safe-area-inset-bottom, 0px));
-  font-size: 12.5px;
-  color: var(--muted);
-}
-
-.footer-inner {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+  text-align: center;
 }
 
 @media (max-width: 1080px) {
@@ -1667,8 +1665,11 @@ body.night .workshop-candle-btn {
 }
 
 @media (max-width: 860px) {
-  .site-footer {
-    padding-bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+  .container {
+    padding-inline: max(22px, env(safe-area-inset-left, 0px)) max(22px, env(safe-area-inset-right, 0px));
+  }
+  .app-shell {
+    padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
   }
 }
 
