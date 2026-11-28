@@ -155,7 +155,7 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-:where(.mobile-bottom-nav, .bottom-nav-btn, .menu-button, .seg-control, .seg-btn, .brand, .nav-btn, .pill-btn, .account-btn, .workshop-candle-btn) {
+:where(.mobile-bottom-nav, .bottom-nav-btn, .menu-button, .seg-control, .seg-btn, .brand, .nav-btn, .pill-btn, .account-btn) {
   user-select: none;
   -webkit-user-select: none;
 }
@@ -183,7 +183,7 @@ p, li {
 }
 
 @media (pointer: coarse) {
-  :where(.btn-primary, .btn-secondary, .pill-btn, .input, .select, .menu-button, .bottom-nav-btn, .workshop-candle-btn) {
+  :where(.btn-primary, .btn-secondary, .pill-btn, .input, .select, .menu-button, .bottom-nav-btn) {
     min-block-size: var(--target-size);
   }
   .qty-stepper button {
@@ -964,7 +964,7 @@ body.night .hero-stl-hint {
   pointer-events: none;
   opacity: 0;
   background: radial-gradient(ellipse 68% 48% at 88% 0%, rgba(255, 224, 178, 0.12), transparent 72%);
-  transition: opacity 0.35s ease;
+  transition: opacity 0.75s ease;
 }
 
 html.night .catalog-ambient-glow,
@@ -987,7 +987,7 @@ body.night .catalog-ambient-glow {
   text-align: center;
 }
 
-.workshop-candle-btn {
+.workshop-candle {
   position: absolute;
   right: 0;
   top: 50%;
@@ -995,70 +995,175 @@ body.night .catalog-ambient-glow {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 56px;
-  height: 64px;
-  border: 1px solid transparent;
-  border-radius: 14px;
-  background: transparent;
-  color: #D7CEBF;
-  cursor: pointer;
-  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+  width: 58px;
+  height: 68px;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  color: #D2C9B9;
 }
 
-.workshop-candle-btn:hover {
-  background: var(--pill-bg);
-  border-color: var(--hairline);
-}
-
-.workshop-candle-btn:active {
-  transform: translateY(-50%) scale(0.94);
-}
-
-html.night .workshop-candle-btn,
-body.night .workshop-candle-btn {
+html.night .workshop-candle,
+body.night .workshop-candle {
   color: #E8DFCE;
 }
 
 .candle-halo {
   position: absolute;
-  top: -6px;
+  top: -2px;
   left: 50%;
-  width: 68px;
-  height: 68px;
+  width: 72px;
+  height: 72px;
   transform: translateX(-50%);
   border-radius: 999px;
   pointer-events: none;
-  background: radial-gradient(circle, rgba(255, 224, 168, 0.38) 0%, rgba(255, 212, 145, 0.12) 48%, transparent 72%);
-  opacity: 0.45;
-  transition: opacity 0.3s ease;
+  background: radial-gradient(circle, rgba(255, 224, 168, 0.36) 0%, rgba(255, 212, 145, 0.1) 50%, transparent 74%);
+  opacity: 0;
 }
 
-.workshop-candle-btn.is-night .candle-halo {
+.candle-flame-rig,
+.candle-flame-outer,
+.candle-flame-inner {
+  transform-origin: 0 0;
+}
+
+.candle-flame-rig,
+.candle-flame-outer,
+.candle-flame-inner,
+.candle-flint-flash,
+.candle-spark,
+.candle-wick-ember,
+.candle-smoke-wisp {
+  opacity: 0;
+}
+
+.workshop-candle.is-burning .candle-halo {
   opacity: 0.95;
 }
 
-.workshop-candle-btn.is-paused .candle-halo {
-  opacity: 0.3;
-}
-
-.candle-flame-outer {
-  transform-origin: 22px 22px;
-}
-
-.candle-flame-inner {
-  transform-origin: 22px 20px;
+.workshop-candle.is-burning .candle-flame-rig,
+.workshop-candle.is-burning .candle-flame-outer,
+.workshop-candle.is-burning .candle-flame-inner {
+  opacity: 1;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .workshop-candle-btn.is-flickering .candle-flame-outer {
+  /* Ignition from flint & steel */
+  .workshop-candle.is-igniting .candle-flint-flash {
+    animation: candleFlintFlash 280ms ease-out forwards;
+  }
+  .workshop-candle.is-igniting .candle-spark {
+    animation: candleSparkFly 440ms cubic-bezier(0.2, 0.85, 0.35, 1) var(--spark-delay, 0ms) forwards;
+  }
+  .workshop-candle.is-igniting .candle-flame-rig {
+    animation: candleIgniteFlame 720ms cubic-bezier(0.22, 1, 0.36, 1) 140ms forwards;
+  }
+  .workshop-candle.is-igniting .candle-flame-outer,
+  .workshop-candle.is-igniting .candle-flame-inner {
+    opacity: 1;
+  }
+  .workshop-candle.is-igniting .candle-halo {
+    animation: candleIgniteHalo 780ms ease-out 140ms forwards;
+  }
+
+  /* Steady burning flame */
+  .workshop-candle.is-burning .candle-flame-outer {
     animation: candleFlameSway 3.1s ease-in-out infinite;
   }
-  .workshop-candle-btn.is-flickering .candle-flame-inner {
+  .workshop-candle.is-burning .candle-flame-inner {
     animation: candleFlameCore 2.3s ease-in-out infinite;
   }
-  .workshop-candle-btn.is-flickering .candle-halo {
+  .workshop-candle.is-burning .candle-halo {
     animation: candleHaloPulse 3.1s ease-in-out infinite;
   }
+
+  /* Snuffed out -> ember & rising smoke wisps */
+  .workshop-candle.is-extinguishing .candle-flame-rig {
+    animation: candleSnuffFlame 220ms ease-in forwards;
+  }
+  .workshop-candle.is-extinguishing .candle-flame-outer,
+  .workshop-candle.is-extinguishing .candle-flame-inner {
+    opacity: 1;
+  }
+  .workshop-candle.is-extinguishing .candle-halo {
+    animation: candleSnuffHalo 260ms ease-out forwards;
+  }
+  .workshop-candle.is-extinguishing .candle-wick-ember {
+    animation: candleEmberFade 780ms ease-out 80ms forwards;
+  }
+  .workshop-candle.is-extinguishing .wisp-1 {
+    animation: candleSmokeRiseA 1.9s cubic-bezier(0.22, 0.75, 0.45, 1) 90ms forwards;
+  }
+  .workshop-candle.is-extinguishing .wisp-2 {
+    animation: candleSmokeRiseB 2.05s cubic-bezier(0.22, 0.75, 0.45, 1) 240ms forwards;
+  }
+  .workshop-candle.is-extinguishing .wisp-3 {
+    animation: candleSmokeRiseA 1.95s cubic-bezier(0.22, 0.75, 0.45, 1) 410ms forwards;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workshop-candle.is-igniting .candle-halo,
+  .workshop-candle.is-burning .candle-halo {
+    opacity: 0.95;
+  }
+  .workshop-candle.is-igniting .candle-flame-rig,
+  .workshop-candle.is-igniting .candle-flame-outer,
+  .workshop-candle.is-igniting .candle-flame-inner {
+    opacity: 1;
+  }
+}
+
+@keyframes candleFlintFlash {
+  0% { opacity: 0; transform: scale(0.2); }
+  25% { opacity: 1; transform: scale(1.15); }
+  100% { opacity: 0; transform: scale(0.4); }
+}
+
+@keyframes candleSparkFly {
+  0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  70% { opacity: 0.9; }
+  100% { opacity: 0; transform: translate3d(var(--sx, 12px), var(--sy, -12px), 0) scale(0.15); }
+}
+
+@keyframes candleIgniteFlame {
+  0% { opacity: 0; transform: scale(0.15, 0.1); }
+  45% { opacity: 1; transform: scale(1.06, 1.12); }
+  100% { opacity: 1; transform: scale(1, 1); }
+}
+
+@keyframes candleIgniteHalo {
+  0% { opacity: 0; transform: translateX(-50%) scale(0.55); }
+  100% { opacity: 0.95; transform: translateX(-50%) scale(1); }
+}
+
+@keyframes candleSnuffFlame {
+  0% { opacity: 1; transform: scale(1, 1); }
+  100% { opacity: 0; transform: scale(0.35, 0.15); }
+}
+
+@keyframes candleSnuffHalo {
+  0% { opacity: 0.95; transform: translateX(-50%) scale(1); }
+  100% { opacity: 0; transform: translateX(-50%) scale(0.6); }
+}
+
+@keyframes candleEmberFade {
+  0% { opacity: 0.95; transform: scale(1); }
+  100% { opacity: 0; transform: scale(0.5); }
+}
+
+@keyframes candleSmokeRiseA {
+  0% { opacity: 0; transform: translate3d(0, 2px, 0) scale(0.75); }
+  18% { opacity: 0.55; }
+  55% { opacity: 0.32; transform: translate3d(-3px, -11px, 0) scale(1.06); }
+  100% { opacity: 0; transform: translate3d(2px, -24px, 0) scale(1.28); }
+}
+
+@keyframes candleSmokeRiseB {
+  0% { opacity: 0; transform: translate3d(0, 2px, 0) scale(0.7); }
+  20% { opacity: 0.45; }
+  60% { opacity: 0.28; transform: translate3d(4px, -12px, 0) scale(1.08); }
+  100% { opacity: 0; transform: translate3d(-2px, -25px, 0) scale(1.3); }
 }
 
 @keyframes candleFlameSway {

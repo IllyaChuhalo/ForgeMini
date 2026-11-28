@@ -90,8 +90,6 @@ export const TEXT = {
       settings: "Налаштування",
       language: "Мова",
       theme: "Тема",
-      candlePause: "Призупинити мерехтіння свічки",
-      candlePlay: "Увімкнути мерехтіння свічки",
     },
     home: {
       titleLine1: "Викуй свого героя.",
@@ -259,8 +257,6 @@ export const TEXT = {
       settings: "Settings",
       language: "Language",
       theme: "Theme",
-      candlePause: "Pause candle flicker",
-      candlePlay: "Resume candle flicker",
     },
     home: {
       titleLine1: "Sculpted by Magic.",

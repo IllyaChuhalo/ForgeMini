@@ -13,10 +13,9 @@ export const CatalogPage: React.FC = () => {
   const [scale, setScale] = useState<"all" | PrintScale>("all");
   const [query, setQuery] = useState("");
   const [justAddedSlug, setJustAddedSlug] = useState<string | null>(null);
-  const [candleFlicker, setCandleFlicker] = useState(true);
   const [cardLights, setCardLights] = useState<Record<string, ProceduralLightConfig>>({});
 
-  const candleRef = useRef<HTMLButtonElement>(null);
+  const candleRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<Map<string, HTMLElement>>(new Map());
 
@@ -57,11 +56,11 @@ export const CatalogPage: React.FC = () => {
         y: Number(Math.max(1.9, Math.min(5.4, 2.0 + dy / 215)).toFixed(2)),
         z: Number(Math.max(2.2, Math.min(3.8, 3.7 - dist / 850)).toFixed(2)),
         intensityScale: Number(Math.max(0.74, Math.min(1.24, 1.24 - dist / 2100)).toFixed(2)),
-        flicker: candleFlicker,
+        flicker: theme === "night",
       };
     }
     setCardLights(next);
-  }, [filtered, candleFlicker]);
+  }, [filtered, theme]);
 
   useLayoutEffect(() => {
     recomputeGridLighting();
@@ -93,13 +92,7 @@ export const CatalogPage: React.FC = () => {
       <div className="container" style={{ position: "relative", zIndex: 1 }}>
         <div className="catalog-head-row">
           <h1 className="serif">{t.title}</h1>
-          <WorkshopCandle
-            candleRef={candleRef}
-            theme={theme}
-            flickerEnabled={candleFlicker}
-            onToggleFlicker={() => setCandleFlicker((f) => !f)}
-            lang={lang}
-          />
+          <WorkshopCandle candleRef={candleRef} theme={theme} />
         </div>
 
         <div className="filter-bar">
