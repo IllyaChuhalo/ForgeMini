@@ -50,7 +50,7 @@ forgemini/
 ### Prerequisites
 
 - Docker & Docker Compose v2
-- *(Optional, for local development outside Docker)* Node.js 20+ & npm
+- *(Optional, for local development outside Docker)* Node.js 20+ & pnpm
 
 ### 1. Run with Docker Compose (Recommended)
 
@@ -76,14 +76,14 @@ Once running, services are bound to localhost by default (`BIND_ADDR=127.0.0.1`)
 ### 2. Local Workspace Build (Optional)
 
 ```bash
-npm install
-npm run build
+pnpm install
+pnpm run build
 ```
 
 Run individual workspaces in watch mode after starting `mysql` and `mailpit` via Docker:
 
 ```bash
 docker compose up -d mysql mailpit
-npm run dev --workspace=@forgemini/api
-npm run dev --workspace=@forgemini/web
+pnpm dev:api
+pnpm dev:web
 ```

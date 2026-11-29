@@ -26,6 +26,7 @@ function hasHorizontalScroller(target: HTMLElement, boundary: HTMLElement): bool
 const Shell: React.FC = () => {
   const { page, navDirection, setPage } = useApp();
   const swipeHostRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const host = swipeHostRef.current;
@@ -43,13 +44,15 @@ const Shell: React.FC = () => {
     let snapTimer = 0;
 
     const getBottomTrack = () => document.querySelector<HTMLElement>(".bottom-nav-track");
+    const getStage = () => stageRef.current;
 
-    const clearHostStyles = () => {
+    const clearStageStyles = () => {
       window.clearTimeout(snapTimer);
-      host.style.transition = "";
-      host.style.transform = "";
-      host.style.transformOrigin = "";
-      host.style.opacity = "";
+      const stage = getStage();
+      if (!stage) return;
+      stage.style.transition = "";
+      stage.style.transform = "";
+      stage.style.opacity = "";
     };
 
     const clearBottomTrack = () => {
@@ -60,17 +63,18 @@ const Shell: React.FC = () => {
       }
     };
 
-    const springBackHost = () => {
+    const springBackStage = () => {
       window.clearTimeout(snapTimer);
-      host.style.transition = "transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease";
-      host.style.transform = "scaleX(1)";
-      host.style.opacity = "1";
+      const stage = getStage();
+      if (!stage) return;
+      stage.style.transition = "transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease";
+      stage.style.transform = "translate3d(0, 0, 0)";
+      stage.style.opacity = "1";
       snapTimer = window.setTimeout(() => {
-        host.style.transition = "";
-        host.style.transform = "";
-        host.style.transformOrigin = "";
-        host.style.opacity = "";
-      }, 230);
+        stage.style.transition = "";
+        stage.style.transform = "";
+        stage.style.opacity = "";
+      }, 210);
     };
 
     const onTouchStart = (e: TouchEvent) => {
@@ -107,11 +111,20 @@ const Shell: React.FC = () => {
       gesture.lastDx = dx;
 
       if (gesture.locked === "unknown") {
-        if (Math.hypot(dx, dy) < 12) return;
-        if (Math.abs(dx) > Math.abs(dy) * 1.35) {
+        // If the browser already committed to native vertical scrolling, abort immediately
+        if (!e.cancelable) {
+          gesture.locked = "aborted";
+          gesture.active = false;
+          return;
+        }
+        if (Math.hypot(dx, dy) < 6) return;
+        if (Math.abs(dx) > Math.abs(dy) * 1.15) {
           gesture.locked = "horizontal";
           window.clearTimeout(snapTimer);
-          host.style.transition = "none";
+          const stage = getStage();
+          if (stage) {
+            stage.style.transition = "none";
+          }
           const track = getBottomTrack();
           track?.classList.add("is-scrubbing");
         } else {
@@ -123,22 +136,30 @@ const Shell: React.FC = () => {
 
       if (gesture.locked !== "horizontal") return;
 
-      // Lock vertical scroll cleanly during committed horizontal swipe
+      // Strictly lock vertical scroll during horizontal swipe; if browser stole scroll, abort cleanly
       if (e.cancelable) {
         e.preventDefault();
+      } else {
+        gesture.locked = "aborted";
+        gesture.active = false;
+        clearBottomTrack();
+        springBackStage();
+        return;
       }
 
       const idx = PRIMARY_TABS.indexOf(page === "admin" ? "account" : page);
       if (idx === -1) return;
 
       const atEdge = (idx === 0 && dx > 0) || (idx === PRIMARY_TABS.length - 1 && dx < 0);
-      const effectiveDx = atEdge ? dx * 0.35 : dx;
-      const stretch = Math.min(0.052, Math.abs(effectiveDx) / 3600);
-      const dim = Math.min(0.14, Math.abs(effectiveDx) / 1600);
+      const effectiveDx = atEdge ? dx * 0.28 : dx;
+      const shift = Math.tanh(effectiveDx / 110) * 16;
+      const dim = Math.min(0.14, Math.abs(effectiveDx) / 1400);
 
-      host.style.transformOrigin = dx > 0 ? "left center" : "right center";
-      host.style.transform = `scaleX(${(1 + stretch).toFixed(4)})`;
-      host.style.opacity = (1 - dim).toFixed(3);
+      const stage = getStage();
+      if (stage) {
+        stage.style.transform = `translate3d(${shift.toFixed(2)}px, 0, 0)`;
+        stage.style.opacity = (1 - dim).toFixed(3);
+      }
 
       const track = getBottomTrack();
       if (track) {
@@ -159,28 +180,28 @@ const Shell: React.FC = () => {
       clearBottomTrack();
 
       if (!wasHorizontal || e.type === "touchcancel") {
-        if (wasHorizontal) springBackHost();
-        else clearHostStyles();
+        if (wasHorizontal) springBackStage();
+        else clearStageStyles();
         return;
       }
 
       const idx = PRIMARY_TABS.indexOf(page === "admin" ? "account" : page);
       if (idx === -1) {
-        clearHostStyles();
+        clearStageStyles();
         return;
       }
 
-      const shouldCommit = Math.abs(dx) >= 58 || (Math.abs(dx) >= 32 && elapsed < 240);
+      const shouldCommit = Math.abs(dx) >= 54 || (Math.abs(dx) >= 30 && elapsed < 240);
       if (shouldCommit && dx < 0 && idx < PRIMARY_TABS.length - 1) {
-        clearHostStyles();
+        clearStageStyles();
         setPage(PRIMARY_TABS[idx + 1]);
         window.scrollTo({ top: 0, behavior: "auto" });
       } else if (shouldCommit && dx > 0 && idx > 0) {
-        clearHostStyles();
+        clearStageStyles();
         setPage(PRIMARY_TABS[idx - 1]);
         window.scrollTo({ top: 0, behavior: "auto" });
       } else {
-        springBackHost();
+        springBackStage();
       }
     };
 
@@ -190,7 +211,7 @@ const Shell: React.FC = () => {
     host.addEventListener("touchcancel", onTouchEnd, { passive: true });
 
     return () => {
-      clearHostStyles();
+      clearStageStyles();
       clearBottomTrack();
       host.removeEventListener("touchstart", onTouchStart);
       host.removeEventListener("touchmove", onTouchMove);
@@ -203,7 +224,7 @@ const Shell: React.FC = () => {
     <div className="app-shell">
       <Header />
       <div ref={swipeHostRef} className="page-swipe-host">
-        <div key={page} className={`page-stage page-enter-${navDirection}`}>
+        <div ref={stageRef} key={page} className={`page-stage page-enter-${navDirection}`}>
           {page === "home" && <HomePage />}
           {page === "catalog" && <CatalogPage />}
           {page === "anvil" && <AnvilPage />}
