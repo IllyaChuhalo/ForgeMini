@@ -860,6 +860,11 @@ export const StlViewer: React.FC<StlViewerProps> = ({
 
     if (allowPageScroll && e.pointerType === "touch") {
       st.yaw += dx * 0.014;
+    } else if (studioOptions) {
+      // Free full 360° vertical & horizontal inspection in Anvil Studio (persists on release)
+      st.yaw += dx * 0.012;
+      st.tiltX += dy * 0.01;
+      st.targetTiltX = st.tiltX;
     } else {
       st.yaw += dx * 0.012;
       st.tiltX = Math.max(-MAX_TILT, Math.min(MAX_TILT, st.tiltX + dy * 0.008));
