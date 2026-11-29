@@ -1,10 +1,17 @@
 import nodemailer from "nodemailer";
 import type { OrderLineItem, OrderRequest } from "@forgemini/shared";
 
+const smtpHost = process.env.SMTP_HOST || "127.0.0.1";
+const smtpPort = Number(process.env.SMTP_PORT || 1025);
+const smtpSecure = process.env.SMTP_SECURE === "true" || smtpPort === 465;
+const smtpUser = process.env.SMTP_USER?.trim() || "";
+const smtpPass = process.env.SMTP_PASS?.trim() || "";
+
 const transporter = nodemailer.createTransport({
-  host: process.env.SMTP_HOST || "127.0.0.1",
-  port: Number(process.env.SMTP_PORT || 1025),
-  secure: false,
+  host: smtpHost,
+  port: smtpPort,
+  secure: smtpSecure,
+  ...(smtpUser && smtpPass ? { auth: { user: smtpUser, pass: smtpPass } } : {}),
 });
 
 function escapeHtml(val: string): string {
@@ -28,9 +35,12 @@ function paymentLabel(method: string | undefined, isUk: boolean): string {
 
 export async function sendOrderEmail(orderId: number, order: OrderRequest): Promise<boolean> {
   const isUk = order.lang === "uk";
-  const workshopEmail = process.env.WORKSHOP_EMAIL || "orders@forgemini.local";
-  const recipients = Array.from(
-    new Set([order.customerEmail, workshopEmail, ...(order.additionalRecipients || [])].filter(Boolean))
+  const workshopEmail = process.env.WORKSHOP_EMAIL?.trim() || smtpUser || "orders@forgemini.local";
+  const notifyEmail = process.env.NOTIFY_EMAIL?.trim() || workshopEmail;
+  const fromAddress = smtpUser || workshopEmail;
+
+  const customerRecipients = Array.from(
+    new Set([order.customerEmail, ...(order.additionalRecipients || [])].filter(Boolean))
   );
 
   const items: OrderLineItem[] =
@@ -55,10 +65,6 @@ export async function sendOrderEmail(orderId: number, order: OrderRequest): Prom
       ? items[0].miniatureTitle
       : `${items[0].miniatureTitle} (+${items.length - 1})`;
 
-  const subject = isUk
-    ? `[ForgeMini #${orderId}] Замовлення з кошика: ${primaryTitle}`
-    : `[ForgeMini #${orderId}] Forge Cart Order: ${primaryTitle}`;
-
   const itemRowsHtml = items
     .map(
       (item) => `
@@ -66,25 +72,20 @@ export async function sendOrderEmail(orderId: number, order: OrderRequest): Prom
         <td style="padding:8px 6px; border-bottom:1px solid #D5CCC0;">
           <strong>${escapeHtml(item.miniatureTitle)}</strong><br/>
           <span style="font-size:12px; color:#6C665E;">
-            ${item.scaleMm} mm · ${escapeHtml(item.resinType)} · 3D: ${escapeHtml(item.magicSchool)}
+            ${item.scaleMm} mm · ${escapeHtml(item.resinType)}
+            ${item.dimensionsText ? ` · ${escapeHtml(item.dimensionsText)}` : ""}
             ${item.characterSummary ? `<br/>DnD: ${escapeHtml(item.characterSummary)}` : ""}
           </span>
         </td>
         <td style="padding:8px 6px; border-bottom:1px solid #D5CCC0; text-align:center;">×${item.quantity}</td>
         <td style="padding:8px 6px; border-bottom:1px solid #D5CCC0; text-align:right;">
-          ${item.unitPriceUah * item.quantity} ₴ / $${item.unitPriceUsd * item.quantity}
+          ${item.unitPriceUah * item.quantity} ₴
         </td>
       </tr>`
     )
     .join("");
 
-  const html = `
-  <div style="font-family: Georgia, serif; background:#F4F0E5; color:#242321; padding:28px; border:1px solid #D5CCC0; max-width:640px;">
-    <h2 style="margin:0 0 8px; color:#AF634B;">ForgeMini — ${isUk ? "Підтвердження замовлення" : "Forge Order Confirmation"} #${orderId}</h2>
-    <p style="margin:0 0 18px; color:#6C665E; font-family:'Segoe UI',sans-serif; font-size:14px;">
-      ${isUk ? "Майстерня прийняла вашу партію мініатюр до 8K SLA друку." : "The workshop has queued your miniature batch for 8K SLA casting."}
-    </p>
-
+  const buildOrderTable = () => `
     <table style="width:100%; border-collapse:collapse; font-family:'Segoe UI',sans-serif; font-size:13.5px; margin-bottom:18px;">
       <tr><td style="padding:5px 0; color:#6C665E;">${isUk ? "Замовник" : "Customer"}:</td><td style="padding:5px 0;"><strong>${escapeHtml(order.customerName)}</strong> (${escapeHtml(order.customerEmail)})</td></tr>
       ${order.customerPhone ? `<tr><td style="padding:5px 0; color:#6C665E;">${isUk ? "Контакт" : "Phone"}:</td><td style="padding:5px 0;">${escapeHtml(order.customerPhone)}</td></tr>` : ""}
@@ -104,21 +105,64 @@ export async function sendOrderEmail(orderId: number, order: OrderRequest): Prom
       <tbody>
         ${itemRowsHtml}
         <tr>
-          <td colspan="2" style="padding:10px 6px;"><strong>${isUk ? "Разом до сплати" : "Grand Total"}:</strong></td>
-          <td style="padding:10px 6px; text-align:right; color:#AF634B;"><strong>${order.totalUah} ₴ / $${order.totalUsd}</strong></td>
+          <td colspan="2" style="padding:10px 6px;"><strong>${isUk ? "Разом" : "Total"}:</strong></td>
+          <td style="padding:10px 6px; text-align:right; color:#9A703A;"><strong>${order.totalUah} ₴</strong></td>
         </tr>
       </tbody>
-    </table>
+    </table>`;
+
+  const customerHtml = `
+  <div style="font-family: Georgia, serif; background:#F4F0E5; color:#242321; padding:28px; border:1px solid #D5CCC0; max-width:640px;">
+    <h2 style="margin:0 0 8px; color:#9A703A;">ForgeMini — ${isUk ? "Підтвердження заявки" : "Order Confirmation"} #${orderId}</h2>
+    <p style="margin:0 0 14px; color:#6C665E; font-family:'Segoe UI',sans-serif; font-size:14px;">
+      ${
+        isUk
+          ? "Дякуємо! Вашу тестову заявку збережено в системі ForgeMini. Зверніть увагу: сайт зараз працює в демонстраційному режимі, реальний друк і відправка не виконуються."
+          : "Thank you! Your test request has been recorded in ForgeMini. Please note: the site currently runs in demo mode and real printing/shipping are inactive."
+      }
+    </p>
+    ${buildOrderTable()}
+  </div>`;
+
+  const adminHtml = `
+  <div style="font-family: Georgia, serif; background:#F4F0E5; color:#242321; padding:28px; border:1px solid #9A703A; max-width:640px;">
+    <h2 style="margin:0 0 8px; color:#9A703A;">[ForgeMini] Нове замовлення #${orderId} (${order.totalUah} ₴)</h2>
+    <p style="margin:0 0 14px; color:#6C665E; font-family:'Segoe UI',sans-serif; font-size:14px;">
+      Користувач <strong>${escapeHtml(order.customerName)}</strong> оформив заявку на сайті.
+    </p>
+    ${buildOrderTable()}
   </div>`;
 
   try {
-    await transporter.sendMail({
-      from: `"ForgeMini Workshop" <${workshopEmail}>`,
-      to: recipients.join(", "),
-      subject,
-      html,
-    });
-    return true;
+    let sentAny = false;
+
+    // 1. Auto-reply to customer (+ CC recipients)
+    if (customerRecipients.length > 0) {
+      await transporter.sendMail({
+        from: `"ForgeMini Workshop" <${fromAddress}>`,
+        replyTo: workshopEmail,
+        to: customerRecipients.join(", "),
+        subject: isUk
+          ? `[ForgeMini #${orderId}] Дякуємо за заявку: ${primaryTitle}`
+          : `[ForgeMini #${orderId}] Request received: ${primaryTitle}`,
+        html: customerHtml,
+      });
+      sentAny = true;
+    }
+
+    // 2. Notification email to workshop owner (NOTIFY_EMAIL or WORKSHOP_EMAIL)
+    if (notifyEmail) {
+      await transporter.sendMail({
+        from: `"ForgeMini Bot" <${fromAddress}>`,
+        replyTo: order.customerEmail,
+        to: notifyEmail,
+        subject: `[ForgeMini #${orderId}] Нове замовлення: ${primaryTitle} — ${order.totalUah} ₴`,
+        html: adminHtml,
+      });
+      sentAny = true;
+    }
+
+    return sentAny;
   } catch (err) {
     console.error("Failed to send order email:", err);
     return false;

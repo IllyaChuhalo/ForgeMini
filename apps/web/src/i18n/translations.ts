@@ -231,7 +231,7 @@ export const TEXT = {
       lockedSub: "Панель керування каталогом, статистикою та статусами друку доступна лише авторизованим адміністраторам майстерні.",
       lockedBtn: "Увійти як адміністратор",
       title: "Панель адміністратора ForgeMini",
-      sub: "Аналітика кузні, керування чергами 8K-друку та редагування каталогу .STL у MySQL.",
+      sub: "Аналітика кузні, керування чергами 8K-друку та редагування каталогу .STL у PostgreSQL.",
       tabs: {
         overview: "Огляд кузні",
         orders: "Замовлення",
@@ -409,7 +409,7 @@ export const TEXT = {
       lockedSub: "Catalog CRUD, workshop analytics, and print queue management are restricted to authenticated administrators.",
       lockedBtn: "Sign In as Admin",
       title: "ForgeMini Admin Dashboard",
-      sub: "Workshop KPIs, 8K print pipeline statuses, and MySQL .STL catalog management.",
+      sub: "Workshop KPIs, 8K print pipeline statuses, and PostgreSQL .STL catalog management.",
       tabs: {
         overview: "Overview",
         orders: "Orders Queue",

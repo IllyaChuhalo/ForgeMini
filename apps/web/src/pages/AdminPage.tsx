@@ -304,7 +304,7 @@ export const AdminPage: React.FC = () => {
 
                   <div className="admin-order-controls">
                     <span className={`status-badge ${o.email_sent ? "ok" : ""}`}>
-                      Mailpit: {o.email_sent ? "✓" : "—"}
+                      Email: {o.email_sent ? "✓" : "—"}
                     </span>
                     <select
                       className="select"

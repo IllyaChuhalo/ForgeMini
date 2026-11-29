@@ -46,9 +46,13 @@ services:
       AUTH_SECRET: ${AUTH_SECRET:-forgemini_workshop_secret_2026}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@forgemini.local}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
-      SMTP_HOST: mailpit
-      SMTP_PORT: 1025
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
       WORKSHOP_EMAIL: ${WORKSHOP_EMAIL:-orders@forgemini.local}
+      NOTIFY_EMAIL: ${NOTIFY_EMAIL:-}
       MESHY_API_KEY: ${MESHY_API_KEY:-}
       TRIPO_API_KEY: ${TRIPO_API_KEY:-}
       UPLOADS_DIR: /app/uploads
