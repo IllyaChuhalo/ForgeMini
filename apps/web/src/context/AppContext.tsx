@@ -13,7 +13,22 @@ import type {
 
 export type PageId = "home" | "catalog" | "anvil" | "order" | "account" | "admin";
 export const PRIMARY_TABS: PageId[] = ["home", "catalog", "anvil", "order", "account"];
+const VALID_PAGES: ReadonlySet<string> = new Set([...PRIMARY_TABS, "admin"]);
 export type NavDirection = "forward" | "backward" | "none";
+
+function readPageFromHash(): PageId {
+  if (typeof window === "undefined") return "home";
+  const raw = window.location.hash.replace(/^#\/?/, "").trim().toLowerCase();
+  return VALID_PAGES.has(raw) ? (raw as PageId) : "home";
+}
+
+function writePageToHash(nextPage: PageId): void {
+  if (typeof window === "undefined") return;
+  const targetHash = `#/${nextPage}`;
+  if (window.location.hash !== targetHash) {
+    window.history.replaceState(null, "", targetHash);
+  }
+}
 
 export interface ThemeTransitionOrigin {
   x: number;
@@ -162,9 +177,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [systemTheme, setSystemTheme] = useState<Theme>(getSystemTheme);
   const theme: Theme = themeOverride ?? systemTheme;
 
-  const [page, setPageState] = useState<PageId>("home");
+  const [page, setPageState] = useState<PageId>(readPageFromHash);
   const [navDirection, setNavDirection] = useState<NavDirection>("none");
-  const pageRef = useRef<PageId>("home");
+  const pageRef = useRef<PageId>(page);
 
   const setPage = useCallback((nextPage: PageId) => {
     const prev = pageRef.current;
@@ -178,6 +193,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     pageRef.current = nextPage;
     setPageState(nextPage);
+    writePageToHash(nextPage);
+  }, []);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const target = readPageFromHash();
+      if (target !== pageRef.current) {
+        pageRef.current = target;
+        setNavDirection("none");
+        setPageState(target);
+      }
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
   const [miniatures, setMiniatures] = useState<Miniature[]>([]);
   const [forge, setForge] = useState<SelectedForgeConfig>(DEFAULT_FORGE);

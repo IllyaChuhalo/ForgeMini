@@ -306,6 +306,9 @@ export const AdminPage: React.FC = () => {
                     <span className={`status-badge ${o.email_sent ? "ok" : ""}`}>
                       Email: {o.email_sent ? "✓" : "—"}
                     </span>
+                    <span className={`status-badge status-${o.status}`}>
+                      {t.statusLabels[o.status] || o.status}
+                    </span>
                     <select
                       className="select"
                       style={{ width: 165, padding: "6px 10px", fontSize: 13 }}
@@ -485,7 +488,7 @@ export const AdminPage: React.FC = () => {
                 <span>{lang === "uk" ? "Показувати на головній (Featured)" : "Feature on Home Workshop"}</span>
               </label>
 
-              {saveError && <p style={{ color: "var(--accent)", fontSize: 13, marginBottom: 10 }}>{saveError}</p>}
+              {saveError && <div className="form-alert-error" role="alert">{saveError}</div>}
 
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                 <button className="btn-primary" type="submit" disabled={uploadingStl}>
@@ -520,7 +523,7 @@ export const AdminPage: React.FC = () => {
                     <button className="btn-quiet" style={{ fontSize: 12.5, color: "var(--brass)" }} onClick={() => startEdit(m)}>
                       ✎
                     </button>
-                    <button className="btn-quiet" style={{ fontSize: 14, color: "var(--accent)" }} onClick={() => handleDelete(m.id)}>
+                    <button type="button" className="btn-danger-quiet" onClick={() => handleDelete(m.id)}>
                       ×
                     </button>
                   </div>

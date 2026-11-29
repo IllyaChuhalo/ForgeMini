@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import type { DeliveryMethod, PaymentMethod } from "@forgemini/shared";
+import { extractZodFieldErrors, getOrderCustomerSchema } from "@forgemini/shared";
 import { useApp } from "../context/AppContext";
 import { TEXT } from "../i18n/translations";
 import { StlViewer } from "../components/StlViewer";
@@ -18,6 +19,8 @@ export const OrderPage: React.FC = () => {
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [touched, setTouched] = useState<Partial<Record<"customerName" | "customerEmail" | "customerPhone", boolean>>>({});
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [result, setResult] = useState<{ id: number; emailSent: boolean; itemsCount: number; totalUah: number; totalUsd: number } | null>(null);
 
@@ -40,16 +43,29 @@ export const OrderPage: React.FC = () => {
     return { uah, usd, qty };
   }, [cart]);
 
+  const validateCustomerFields = (
+    values: { customerName: string; customerEmail: string; customerPhone: string },
+    targetField?: "customerName" | "customerEmail" | "customerPhone"
+  ) => {
+    const parsed = getOrderCustomerSchema(lang).safeParse(values);
+    const allErrors = parsed.success ? {} : extractZodFieldErrors(parsed.error);
+    if (targetField) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        [targetField]: allErrors[targetField] || "",
+      }));
+    } else {
+      setFieldErrors(allErrors);
+    }
+    return parsed.success;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (cart.length === 0) return;
     setError("");
-    if (customerName.trim().length < 2) {
-      setError(lang === "uk" ? "Вкажіть ім'я (мінімум 2 символи)." : "Enter customer name (min 2 chars).");
-      return;
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail.trim())) {
-      setError(lang === "uk" ? "Вкажіть коректний e-mail." : "Enter a valid e-mail address.");
+    setTouched({ customerName: true, customerEmail: true, customerPhone: true });
+    if (!validateCustomerFields({ customerName, customerEmail, customerPhone })) {
       return;
     }
 
@@ -229,8 +245,8 @@ export const OrderPage: React.FC = () => {
                       {t.editInAnvil}
                     </button>
                     <button
-                      className="btn-quiet"
-                      style={{ fontSize: 12.5, color: "var(--accent)" }}
+                      type="button"
+                      className="btn-danger-quiet"
                       onClick={() => removeFromCart(item.id)}
                     >
                       {t.remove}
@@ -272,7 +288,7 @@ export const OrderPage: React.FC = () => {
               </div>
             </div>
 
-            <form onSubmit={handleSubmit}>
+            <form onSubmit={handleSubmit} noValidate>
               <div className="field">
                 <label>{t.deliveryLabel}</label>
                 <select
@@ -299,18 +315,71 @@ export const OrderPage: React.FC = () => {
               </div>
 
               <div className="field">
-                <label>{t.name}</label>
-                <input className="input" value={customerName} onChange={(e) => setCustomerName(e.target.value)} required />
+                <label htmlFor="order-name">{t.name}</label>
+                <input
+                  id="order-name"
+                  className={`input ${fieldErrors.customerName ? "is-invalid" : ""}`}
+                  value={customerName}
+                  aria-invalid={Boolean(fieldErrors.customerName)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setCustomerName(val);
+                    if (touched.customerName) {
+                      validateCustomerFields({ customerName: val, customerEmail, customerPhone }, "customerName");
+                    }
+                  }}
+                  onBlur={() => {
+                    setTouched((p) => ({ ...p, customerName: true }));
+                    validateCustomerFields({ customerName, customerEmail, customerPhone }, "customerName");
+                  }}
+                />
+                {fieldErrors.customerName && <span className="field-error">{fieldErrors.customerName}</span>}
               </div>
 
               <div className="field">
-                <label>{t.email}</label>
-                <input className="input" type="email" value={customerEmail} onChange={(e) => setCustomerEmail(e.target.value)} required />
+                <label htmlFor="order-email">{t.email}</label>
+                <input
+                  id="order-email"
+                  className={`input ${fieldErrors.customerEmail ? "is-invalid" : ""}`}
+                  type="email"
+                  value={customerEmail}
+                  aria-invalid={Boolean(fieldErrors.customerEmail)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setCustomerEmail(val);
+                    if (touched.customerEmail) {
+                      validateCustomerFields({ customerName, customerEmail: val, customerPhone }, "customerEmail");
+                    }
+                  }}
+                  onBlur={() => {
+                    setTouched((p) => ({ ...p, customerEmail: true }));
+                    validateCustomerFields({ customerName, customerEmail, customerPhone }, "customerEmail");
+                  }}
+                />
+                {fieldErrors.customerEmail && <span className="field-error">{fieldErrors.customerEmail}</span>}
               </div>
 
               <div className="field">
-                <label>{t.phone}</label>
-                <input className="input" placeholder="+380... / @username" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} />
+                <label htmlFor="order-phone">{t.phone}</label>
+                <input
+                  id="order-phone"
+                  className={`input ${fieldErrors.customerPhone ? "is-invalid" : ""}`}
+                  placeholder="+380... / @username"
+                  value={customerPhone}
+                  aria-invalid={Boolean(fieldErrors.customerPhone)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setCustomerPhone(val);
+                    if (touched.customerPhone) {
+                      validateCustomerFields({ customerName, customerEmail, customerPhone: val }, "customerPhone");
+                    }
+                  }}
+                  onBlur={() => {
+                    setTouched((p) => ({ ...p, customerPhone: true }));
+                    validateCustomerFields({ customerName, customerEmail, customerPhone }, "customerPhone");
+                  }}
+                />
+                {fieldErrors.customerPhone && <span className="field-error">{fieldErrors.customerPhone}</span>}
               </div>
 
               <div className="field">
@@ -323,7 +392,7 @@ export const OrderPage: React.FC = () => {
                 <textarea className="textarea" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
               </div>
 
-              {error && <p style={{ color: "var(--accent)", fontSize: 13, marginBottom: 12 }}>{error}</p>}
+              {error && <div className="form-alert-error" role="alert">{error}</div>}
 
               <button className="btn-primary" style={{ width: "100%" }} type="submit" disabled={submitting}>
                 {submitting ? "..." : t.submit}

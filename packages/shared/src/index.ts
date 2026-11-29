@@ -163,3 +163,5 @@ export interface Generate3DResponse {
   messageUk: string;
   messageEn: string;
 }
+
+export * from "./schemas.js";

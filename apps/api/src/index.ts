@@ -11,6 +11,7 @@ import type {
   OrderRequest,
   OrderStatus,
 } from "@forgemini/shared";
+import { getLoginSchema, getRegisterSchema } from "@forgemini/shared";
 import {
   hashPassword,
   optionalAuth,
@@ -93,18 +94,13 @@ app.get("/api/health", async (_req, reply) => {
 /* ---------------- AUTH ---------------- */
 app.post<{ Body: { name?: string; email?: string; password?: string } }>("/api/auth/register", async (req, reply) => {
   try {
-    const { name, email, password } = req.body || {};
-    const cleanName = name?.trim() || "";
-    const cleanEmail = email?.trim().toLowerCase() || "";
-    if (cleanName.length < 2) {
-      return reply.code(400).send({ error: "Name must be at least 2 characters" });
+    const parsed = getRegisterSchema("en").safeParse(req.body || {});
+    if (!parsed.success) {
+      return reply.code(400).send({ error: parsed.error.issues[0]?.message || "Invalid registration data" });
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      return reply.code(400).send({ error: "Valid email is required" });
-    }
-    if (!password || password.length < 6) {
-      return reply.code(400).send({ error: "Password must be at least 6 characters" });
-    }
+    const cleanName = parsed.data.name;
+    const cleanEmail = parsed.data.email.toLowerCase();
+    const { password } = parsed.data;
 
     const existing = await pool.query("SELECT id FROM users WHERE email = $1", [cleanEmail]);
     if (existing.rows.length > 0) {
@@ -124,11 +120,12 @@ app.post<{ Body: { name?: string; email?: string; password?: string } }>("/api/a
 
 app.post<{ Body: { email?: string; password?: string } }>("/api/auth/login", async (req, reply) => {
   try {
-    const { email, password } = req.body || {};
-    const cleanEmail = email?.trim().toLowerCase() || "";
-    if (!cleanEmail || !password) {
-      return reply.code(400).send({ error: "Email and password required" });
+    const parsed = getLoginSchema("en").safeParse(req.body || {});
+    if (!parsed.success) {
+      return reply.code(400).send({ error: parsed.error.issues[0]?.message || "Email and password required" });
     }
+    const cleanEmail = parsed.data.email.toLowerCase();
+    const { password } = parsed.data;
     const { rows } = await pool.query(
       "SELECT id, email, password_hash, name, role FROM users WHERE email = $1 LIMIT 1",
       [cleanEmail]
