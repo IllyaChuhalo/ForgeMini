@@ -2,10 +2,12 @@ import React, { useEffect, useState } from "react";
 import type { AuthResponse, OrderRecord } from "@forgemini/shared";
 import { useApp } from "../context/AppContext";
 import { TEXT } from "../i18n/translations";
+import { LanguageSegControl, ThemeSegControl } from "../components/SiteSettingsControls";
 
 export const AuthPage: React.FC = () => {
   const { lang, user, authToken, login, logout, setPage } = useApp();
   const t = TEXT[lang].auth;
+  const tNav = TEXT[lang].nav;
   const tAdmin = TEXT[lang].admin;
 
   const [mode, setMode] = useState<"login" | "register">("login");
@@ -51,10 +53,24 @@ export const AuthPage: React.FC = () => {
     }
   };
 
+  const renderMobileAccountSettings = () => (
+    <section className="summary-card mobile-account-settings" aria-label={tNav.settings}>
+      <div className="settings-popover-title">{tNav.settings}</div>
+      <div className="settings-row">
+        <span>{tNav.language}</span>
+        <LanguageSegControl />
+      </div>
+      <div className="settings-row">
+        <span>{tNav.theme}</span>
+        <ThemeSegControl />
+      </div>
+    </section>
+  );
+
   if (user) {
     return (
       <main className="container" style={{ maxWidth: 820, paddingTop: 36, paddingBottom: 64 }}>
-        <div className="summary-card" style={{ marginBottom: 28, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 16 }}>
+        <div className="summary-card" style={{ marginBottom: 20, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 16 }}>
           <div>
             <div className="step-num" style={{ marginBottom: 4 }}>
               {user.role === "admin" ? t.roleAdmin : t.roleCustomer}
@@ -74,6 +90,8 @@ export const AuthPage: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {renderMobileAccountSettings()}
 
         <h2 className="serif" style={{ fontSize: 24, fontWeight: 500, marginBottom: 14 }}>
           {t.myOrdersTitle} ({myOrders.length})
@@ -164,6 +182,10 @@ export const AuthPage: React.FC = () => {
             </button>
           </div>
         </div>
+      </div>
+
+      <div className="mobile-account-settings-wrap">
+        {renderMobileAccountSettings()}
       </div>
 
       <div className="account-legal-note" style={{ maxWidth: 460, margin: "0 auto" }}>

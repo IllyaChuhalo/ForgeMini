@@ -3011,3 +3011,25 @@ body.night .anvil-viewport-toolbar {
     transform: translateY(0) scale(1);
   }
 }
+
+/* Inline Account Settings on Mobile (replaces header settings gear when on Account tab) */
+.mobile-account-settings {
+  display: none;
+}
+
+.mobile-account-settings-wrap {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .mobile-account-settings {
+    display: block;
+    margin-bottom: 20px;
+    padding: 16px 18px;
+  }
+  .mobile-account-settings-wrap {
+    display: block;
+    max-width: 460px;
+    margin: -18px auto 0;
+  }
+}

@@ -1,17 +1,10 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useApp, type PageId, type ThemeTransitionOrigin } from "../context/AppContext";
+import { useApp, type PageId } from "../context/AppContext";
 import { TEXT } from "../i18n/translations";
-
-function getClickOrigin(e: React.MouseEvent<HTMLElement>): ThemeTransitionOrigin {
-  const rect = e.currentTarget.getBoundingClientRect();
-  return {
-    x: rect.left + rect.width / 2,
-    y: rect.top + rect.height / 2,
-  };
-}
+import { LanguageSegControl, ThemeSegControl } from "./SiteSettingsControls";
 
 export const Header: React.FC = () => {
-  const { lang, setLang, theme, toggleTheme, page, setPage, user, cartCount } = useApp();
+  const { lang, page, setPage, user, cartCount } = useApp();
   const t = TEXT[lang];
 
   const settingsRef = useRef<HTMLDivElement>(null);
@@ -115,87 +108,7 @@ export const Header: React.FC = () => {
     ...(user?.role === "admin" ? [{ id: "admin" as PageId, label: t.nav.admin }] : []),
   ];
 
-  const renderLangControl = () => (
-    <div
-      className="seg-control"
-      data-active-index={lang === "uk" ? 0 : 1}
-      role="group"
-      aria-label={t.nav.language}
-    >
-      <span className="seg-thumb" aria-hidden="true" />
-      <button
-        type="button"
-        className={`seg-btn ${lang === "uk" ? "active" : ""}`}
-        aria-pressed={lang === "uk"}
-        onClick={() => setLang("uk")}
-      >
-        UA
-      </button>
-      <button
-        type="button"
-        className={`seg-btn ${lang === "en" ? "active" : ""}`}
-        aria-pressed={lang === "en"}
-        onClick={() => setLang("en")}
-      >
-        EN
-      </button>
-    </div>
-  );
-
-  const renderThemeControl = () => (
-    <div
-      className="seg-control"
-      data-active-index={theme === "day" ? 0 : 1}
-      role="group"
-      aria-label={t.nav.theme}
-    >
-      <span className="seg-thumb" aria-hidden="true" />
-      <button
-        type="button"
-        className={`seg-btn ${theme === "day" ? "active" : ""}`}
-        aria-pressed={theme === "day"}
-        onClick={(e) => toggleTheme("day", getClickOrigin(e))}
-        aria-label="Daylight Workshop"
-        title="Daylight Workshop"
-      >
-        <svg
-          aria-hidden="true"
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.1"
-          strokeLinecap="round"
-        >
-          <circle cx="12" cy="12" r="4.2" />
-          <path d="M12 2v2.4M12 19.6V22M4.93 4.93l1.7 1.7M17.37 17.37l1.7 1.7M2 12h2.4M19.6 12H22M4.93 19.07l1.7-1.7M17.37 6.63l1.7-1.7" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        className={`seg-btn ${theme === "night" ? "active" : ""}`}
-        aria-pressed={theme === "night"}
-        onClick={(e) => toggleTheme("night", getClickOrigin(e))}
-        aria-label="Night Forge"
-        title="Night Forge"
-      >
-        <svg
-          aria-hidden="true"
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.1"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
-        </svg>
-      </button>
-    </div>
-  );
+  const showMobileSettingsGear = page !== "account" && page !== "admin";
 
   return (
     <header className="site-header">
@@ -227,8 +140,8 @@ export const Header: React.FC = () => {
 
         {/* Desktop utility bar */}
         <div className="top-right">
-          {renderLangControl()}
-          {renderThemeControl()}
+          <LanguageSegControl />
+          <ThemeSegControl />
           <button
             type="button"
             className={`account-btn ${page === "account" ? "active" : ""}`}
@@ -253,64 +166,68 @@ export const Header: React.FC = () => {
           </button>
         </div>
 
-        {/* Mobile compact Settings Burger (Language, Theme & Admin shortcut only — primary nav & Account live in MobileBottomNav) */}
-        <div className="mobile-settings-wrap">
-          <button
-            type="button"
-            className="menu-button"
-            aria-controls="site-settings"
-            aria-label={t.nav.settings}
-            title={t.nav.settings}
-            {...({ popovertarget: "site-settings", popovertargetaction: "toggle" } as Record<string, string>)}
-            onClick={() => {
-              if (!supportsPopover) {
-                setFallbackOpen((o) => !o);
-              }
-            }}
-          >
-            <svg
-              aria-hidden="true"
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
+        {/* Mobile compact Settings Gear (hidden on Account/Admin tab where settings live inline) */}
+        {showMobileSettingsGear && (
+          <div className="mobile-settings-wrap">
+            <button
+              type="button"
+              className="menu-button"
+              aria-controls="site-settings"
+              aria-label={t.nav.settings}
+              title={t.nav.settings}
+              {...({ popovertarget: "site-settings", popovertargetaction: "toggle" } as Record<string, string>)}
+              onClick={() => {
+                if (!supportsPopover) {
+                  setFallbackOpen((o) => !o);
+                }
+              }}
             >
-              <path d="M4 7h16M4 12h16M4 17h16" />
-            </svg>
-          </button>
+              <svg
+                aria-hidden="true"
+                width="19"
+                height="19"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <circle cx="12" cy="12" r="3.2" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
+            </button>
 
-          <div
-            ref={settingsRef}
-            id="site-settings"
-            className={`settings-popover ${!supportsPopover && fallbackOpen ? "is-open" : ""}`}
-          >
-            <div className="settings-popover-title">{t.nav.settings}</div>
-            <div className="settings-row">
-              <span>{t.nav.language}</span>
-              {renderLangControl()}
-            </div>
-            <div className="settings-row">
-              <span>{t.nav.theme}</span>
-              {renderThemeControl()}
-            </div>
-            {user?.role === "admin" && (
-              <div className="settings-row settings-admin-row">
-                <button
-                  type="button"
-                  className={`nav-btn ${page === "admin" ? "active" : ""}`}
-                  style={{ width: "100%", justifyContent: "space-between", padding: "8px 4px" }}
-                  onClick={() => navigateTo("admin")}
-                >
-                  <span>{t.nav.admin}</span>
-                  <span>→</span>
-                </button>
+            <div
+              ref={settingsRef}
+              id="site-settings"
+              className={`settings-popover ${!supportsPopover && fallbackOpen ? "is-open" : ""}`}
+            >
+              <div className="settings-popover-title">{t.nav.settings}</div>
+              <div className="settings-row">
+                <span>{t.nav.language}</span>
+                <LanguageSegControl />
               </div>
-            )}
+              <div className="settings-row">
+                <span>{t.nav.theme}</span>
+                <ThemeSegControl />
+              </div>
+              {user?.role === "admin" && (
+                <div className="settings-row settings-admin-row">
+                  <button
+                    type="button"
+                    className="nav-btn"
+                    style={{ width: "100%", justifyContent: "space-between", padding: "8px 4px" }}
+                    onClick={() => navigateTo("admin")}
+                  >
+                    <span>{t.nav.admin}</span>
+                    <span>→</span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </header>
   );
