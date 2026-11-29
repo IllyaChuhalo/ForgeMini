@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from "react";
 import { AppProvider, PRIMARY_TABS, useApp } from "./context/AppContext";
 import { Header } from "./components/Header";
 import { MobileBottomNav } from "./components/MobileBottomNav";
+import { TestSiteModal } from "./components/TestSiteModal";
 import { HomePage } from "./pages/HomePage";
 import { CatalogPage } from "./pages/CatalogPage";
 import { AnvilPage } from "./pages/AnvilPage";
@@ -234,6 +235,7 @@ const Shell: React.FC = () => {
         </div>
       </div>
       <MobileBottomNav />
+      <TestSiteModal />
     </div>
   );
 };

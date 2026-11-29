@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://forgemini.illyali-pi.duckdns.org/sitemap.xml

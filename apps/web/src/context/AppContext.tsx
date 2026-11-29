@@ -212,6 +212,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     document.documentElement.lang = lang;
+    document.title =
+      lang === "uk"
+        ? "ForgeMini — Майстерня 3D-мініатюр для D&D"
+        : "ForgeMini — 3D D&D Miniature Workshop";
   }, [lang]);
 
   useEffect(() => {
