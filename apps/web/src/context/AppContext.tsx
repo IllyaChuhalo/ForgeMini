@@ -20,6 +20,9 @@ export interface ThemeTransitionOrigin {
   y: number;
 }
 
+export type BaseShape = "round" | "square" | "hex" | "none";
+export type BaseDiameterMm = 25 | 32 | 50 | 75;
+
 export interface SelectedForgeConfig {
   miniatureSlug: string;
   miniatureTitleUk: string;
@@ -29,8 +32,14 @@ export interface SelectedForgeConfig {
   customStlName?: string;
   customStlBuffer?: ArrayBuffer;
   scaleMm: PrintScale;
+  scaleFactor: number;
   resinType: ResinType;
   magicSchool: MagicSchool;
+  baseShape: BaseShape;
+  baseDiameterMm: BaseDiameterMm;
+  yawOffsetDeg: number;
+  offsetX: number;
+  offsetZ: number;
   characterSummary?: string;
 }
 
@@ -120,6 +129,7 @@ interface AppContextValue {
   addToCart: (item: Omit<CartItem, "id">) => void;
   addMiniatureToCart: (m: Miniature) => void;
   updateCartQty: (id: string, delta: number) => void;
+  setCartQty: (id: string, qty: number) => void;
   removeFromCart: (id: string) => void;
   clearCart: () => void;
 }
@@ -131,8 +141,14 @@ const DEFAULT_FORGE: SelectedForgeConfig = {
   stlUrl: "/models/01_mz_paladin.stl",
   frontYawDeg: 0,
   scaleMm: 32,
+  scaleFactor: 1,
   resinType: "grey_8k",
   magicSchool: "none",
+  baseShape: "round",
+  baseDiameterMm: 32,
+  yawOffsetDeg: 0,
+  offsetX: 0,
+  offsetZ: 0,
 };
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -395,6 +411,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     );
   };
 
+  const setCartQty = (id: string, qty: number) => {
+    const clean = Math.max(0, Math.min(99, Math.floor(qty)));
+    setCart((prev) =>
+      clean <= 0
+        ? prev.filter((item) => item.id !== id)
+        : prev.map((item) => (item.id === id ? { ...item, quantity: clean } : item))
+    );
+  };
+
   const removeFromCart = (id: string) => {
     setCart((prev) => prev.filter((item) => item.id !== id));
   };
@@ -448,6 +473,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addToCart,
         addMiniatureToCart,
         updateCartQty,
+        setCartQty,
         removeFromCart,
         clearCart,
       }}

@@ -210,7 +210,7 @@ export const Header: React.FC = () => {
           <ul ref={navListRef} className="nav-list">
             <span ref={indicatorRef} className="desktop-nav-indicator" aria-hidden="true" />
             {navItems.map((item) => (
-              <li key={item.id}>
+              <li key={item.id} className={item.id === "order" ? "nav-item-cart" : undefined}>
                 <button
                   type="button"
                   className={`nav-btn ${page === item.id ? "active" : ""}`}

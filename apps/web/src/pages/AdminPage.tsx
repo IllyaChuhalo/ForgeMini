@@ -255,7 +255,7 @@ export const AdminPage: React.FC = () => {
             <div className="kpi-card">
               <div className="kpi-label">{t.kpiRevenue}</div>
               <div className="kpi-value serif" style={{ color: "var(--accent)" }}>
-                {lang === "uk" ? `${stats.totalRevenueUah} ₴` : `$${stats.totalRevenueUsd}`}
+                {stats.totalRevenueUah} ₴
               </div>
             </div>
             <div className="kpi-card">
@@ -317,7 +317,7 @@ export const AdminPage: React.FC = () => {
                       ))}
                     </select>
                     <strong className="serif" style={{ fontSize: 18, color: "var(--accent)" }}>
-                      {lang === "uk" ? `${o.total_uah} ₴` : `$${o.total_usd}`}
+                      {o.total_uah} ₴
                     </strong>
                   </div>
                 </div>

@@ -122,8 +122,8 @@ export const OrderPage: React.FC = () => {
           </h1>
           <p style={{ fontSize: 14.5, lineHeight: 1.6, marginBottom: 18 }}>
             {lang === "uk"
-              ? `Успішно передано ${result.itemsCount} од. до черги друку в MySQL на суму ${result.totalUah} ₴. Статус SMTP-листа (Mailpit): ${result.emailSent ? "надіслано ✓" : "очікує"}.`
-              : `Queued ${result.itemsCount} item(s) in MySQL for $${result.totalUsd} (${result.totalUah} ₴). SMTP email status (Mailpit): ${result.emailSent ? "sent ✓" : "pending"}.`}
+              ? `${result.itemsCount} од. · ${result.totalUah} ₴ · Email: ${result.emailSent ? "надіслано ✓" : "очікує"}`
+              : `${result.itemsCount} item(s) · ${result.totalUah} ₴ · Email: ${result.emailSent ? "sent ✓" : "pending"}`}
           </p>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
             <button className="btn-primary" onClick={() => setPage("catalog")}>{t.toCatalog}</button>
@@ -137,14 +137,12 @@ export const OrderPage: React.FC = () => {
   }
 
   return (
-    <main className="container" style={{ paddingTop: 32, paddingBottom: 64 }}>
-      <h1 className="serif" style={{ fontSize: 34, fontWeight: 500, marginBottom: 6 }}>{t.title}</h1>
-      <p style={{ fontSize: 14.5, color: "var(--muted)", marginBottom: 26 }}>{t.sub}</p>
+    <main className="container" style={{ paddingTop: 28, paddingBottom: 64 }}>
+      <h1 className="serif" style={{ fontSize: 32, fontWeight: 500, marginBottom: 22 }}>{t.title}</h1>
 
       {cart.length === 0 ? (
-        <div className="summary-card" style={{ maxWidth: 560, padding: 32 }}>
-          <h2 className="serif" style={{ fontSize: 24, marginBottom: 8 }}>{t.emptyTitle}</h2>
-          <p style={{ fontSize: 14, color: "var(--muted)", lineHeight: 1.55, marginBottom: 20 }}>{t.emptySub}</p>
+        <div className="summary-card" style={{ maxWidth: 480, padding: 28 }}>
+          <h2 className="serif" style={{ fontSize: 22, marginBottom: 18 }}>{t.emptyTitle}</h2>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
             <button className="btn-primary" onClick={() => setPage("catalog")}>{t.toCatalog}</button>
             <button className="btn-secondary" onClick={() => setPage("anvil")}>{t.toAnvil}</button>
@@ -218,9 +216,7 @@ export const OrderPage: React.FC = () => {
 
                 <div className="cart-item-price">
                   <div className="serif" style={{ fontSize: 20, fontWeight: 500 }}>
-                    {lang === "uk"
-                      ? `${item.unitPriceUah * item.quantity} ₴`
-                      : `$${item.unitPriceUsd * item.quantity}`}
+                    {item.unitPriceUah * item.quantity} ₴
                   </div>
                   <div className="qty-stepper">
                     <button type="button" onClick={() => updateCartQty(item.id, -1)} aria-label="Decrease">−</button>
@@ -247,7 +243,7 @@ export const OrderPage: React.FC = () => {
               <div className="summary-row" style={{ fontSize: 17, color: "var(--text)", paddingTop: 10 }}>
                 <strong>{t.totalLabel}</strong>
                 <strong className="serif" style={{ fontSize: 24, color: "var(--accent)" }}>
-                  {lang === "uk" ? `${totals.uah} ₴` : `$${totals.usd}`}
+                  {totals.uah} ₴
                 </strong>
               </div>
             </div>

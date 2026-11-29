@@ -5,19 +5,108 @@ import { TEXT } from "../i18n/translations";
 import { StlViewer, type ProceduralLightConfig } from "../components/StlViewer";
 import { WorkshopCandle } from "../components/WorkshopCandle";
 
+interface SlidingTabsProps<T extends string | number> {
+  options: readonly { value: T; label: string }[];
+  value: T;
+  onChange: (v: T) => void;
+  className?: string;
+}
+
+function SlidingFilterTabs<T extends string | number>({
+  options,
+  value,
+  onChange,
+  className = "",
+}: SlidingTabsProps<T>) {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const indRef = useRef<HTMLSpanElement>(null);
+
+  const syncIndicator = useCallback(() => {
+    const track = trackRef.current;
+    const ind = indRef.current;
+    if (!track || !ind) return;
+    const activeBtn = track.querySelector<HTMLElement>(".tab-link.active");
+    if (!activeBtn) {
+      ind.style.opacity = "0";
+      return;
+    }
+    ind.style.transform = `translate3d(${activeBtn.offsetLeft}px, ${activeBtn.offsetTop + activeBtn.offsetHeight - 2}px, 0)`;
+    ind.style.width = `${activeBtn.offsetWidth}px`;
+    ind.style.opacity = "1";
+  }, []);
+
+  useLayoutEffect(() => {
+    syncIndicator();
+  }, [syncIndicator, value, options]);
+
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track) return;
+    let raf = 0;
+    const schedule = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(syncIndicator);
+    };
+    let obs: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      obs = new ResizeObserver(schedule);
+      obs.observe(track);
+    }
+    window.addEventListener("resize", schedule);
+    return () => {
+      obs?.disconnect();
+      window.removeEventListener("resize", schedule);
+      cancelAnimationFrame(raf);
+    };
+  }, [syncIndicator]);
+
+  return (
+    <div ref={trackRef} className={`filter-tabs ${className}`}>
+      <span ref={indRef} className="filter-tab-indicator" aria-hidden="true" />
+      {options.map((opt) => (
+        <button
+          key={String(opt.value)}
+          type="button"
+          className={`tab-link ${value === opt.value ? "active" : ""}`}
+          onClick={() => onChange(opt.value)}
+        >
+          {opt.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export const CatalogPage: React.FC = () => {
-  const { lang, theme, miniatures, selectMiniatureFor, addMiniatureToCart } = useApp();
+  const { lang, theme, miniatures, cart, selectMiniatureFor, addMiniatureToCart, updateCartQty, setCartQty } = useApp();
   const t = TEXT[lang].catalog;
 
   const [category, setCategory] = useState<"all" | MiniatureCategory>("all");
   const [scale, setScale] = useState<"all" | PrintScale>("all");
   const [query, setQuery] = useState("");
-  const [justAddedSlug, setJustAddedSlug] = useState<string | null>(null);
   const [cardLights, setCardLights] = useState<Record<string, ProceduralLightConfig>>({});
 
   const candleRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<Map<string, HTMLElement>>(new Map());
+
+  const categoryOptions = useMemo(
+    () =>
+      (["all", "heroes", "mages", "monsters"] as const).map((c) => ({
+        value: c,
+        label: t.cats[c],
+      })),
+    [t.cats]
+  );
+
+  const scaleOptions = useMemo(
+    () =>
+      (["all", 28, 32, 75] as const).map((sc) => ({
+        value: sc,
+        label: sc === "all" ? t.scaleAll : `${sc} mm`,
+      })),
+    [t.scaleAll]
+  );
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -96,18 +185,7 @@ export const CatalogPage: React.FC = () => {
         </div>
 
         <div className="filter-bar">
-          <div className="filter-tabs">
-            {(["all", "heroes", "mages", "monsters"] as const).map((c) => (
-              <button
-                key={c}
-                type="button"
-                className={`tab-link ${category === c ? "active" : ""}`}
-                onClick={() => setCategory(c)}
-              >
-                {t.cats[c]}
-              </button>
-            ))}
-          </div>
+          <SlidingFilterTabs options={categoryOptions} value={category} onChange={setCategory} />
 
           <div className="filter-controls">
             <input
@@ -116,18 +194,7 @@ export const CatalogPage: React.FC = () => {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
-            <div className="filter-tabs scale-tabs">
-              {(["all", 28, 32, 75] as const).map((sc) => (
-                <button
-                  key={String(sc)}
-                  type="button"
-                  className={`tab-link ${scale === sc ? "active" : ""}`}
-                  onClick={() => setScale(sc)}
-                >
-                  {sc === "all" ? t.scaleAll : `${sc} mm`}
-                </button>
-              ))}
-            </div>
+            <SlidingFilterTabs options={scaleOptions} value={scale} onChange={setScale} className="scale-tabs" />
           </div>
         </div>
 
@@ -135,54 +202,111 @@ export const CatalogPage: React.FC = () => {
           <p style={{ padding: "48px 0", textAlign: "center", color: "var(--muted)" }}>{t.loading}</p>
         ) : (
           <div ref={gridRef} className="gallery-grid">
-            {filtered.map((m) => (
-              <article
-                className="mini-card"
-                key={m.slug}
-                ref={(el) => {
-                  if (el) cardRefs.current.set(m.slug, el);
-                  else cardRefs.current.delete(m.slug);
-                }}
-              >
-                <div className="mini-viewer-box">
-                  <StlViewer
-                    stlUrl={m.stl_url}
-                    frontYawDeg={m.front_yaw_deg ?? 0}
-                    theme={theme}
-                    allowPageScroll={true}
-                    lightConfig={cardLights[m.slug]}
-                  />
-                </div>
-                <h2 className="mini-card-title serif">{lang === "uk" ? m.name_uk : m.name_en}</h2>
-                <div className="mini-card-meta">
-                  {m.scale_mm} mm · {lang === "uk" ? `${m.price_uah} ₴` : `$${m.price_usd}`}
-                </div>
-                <div className="mini-card-actions">
-                  <button
-                    type="button"
-                    className="btn-primary"
-                    style={{ padding: "7px 16px", fontSize: 13 }}
-                    onClick={() => selectMiniatureFor(m, "anvil")}
-                  >
-                    {t.customize}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-quiet"
-                    style={{ fontSize: 13, color: justAddedSlug === m.slug ? "var(--brass)" : undefined }}
-                    onClick={() => {
-                      addMiniatureToCart(m);
-                      setJustAddedSlug(m.slug);
-                      window.setTimeout(() => {
-                        setJustAddedSlug((curr) => (curr === m.slug ? null : curr));
-                      }, 1600);
-                    }}
-                  >
-                    {justAddedSlug === m.slug ? t.added : t.addToCart}
-                  </button>
-                </div>
-              </article>
-            ))}
+            {filtered.map((m) => {
+              const cartEntry = cart.find(
+                (item) =>
+                  item.miniatureSlug === m.slug &&
+                  item.scaleMm === m.scale_mm &&
+                  item.resinType === "grey_8k" &&
+                  item.magicSchool === "none" &&
+                  !item.characterSummary
+              );
+
+              return (
+                <article
+                  className="mini-card"
+                  key={m.slug}
+                  ref={(el) => {
+                    if (el) cardRefs.current.set(m.slug, el);
+                    else cardRefs.current.delete(m.slug);
+                  }}
+                >
+                  <div className="mini-viewer-box">
+                    <StlViewer
+                      stlUrl={m.stl_url}
+                      frontYawDeg={m.front_yaw_deg ?? 0}
+                      theme={theme}
+                      allowPageScroll={true}
+                      lightConfig={cardLights[m.slug]}
+                    />
+                  </div>
+                  <h2 className="mini-card-title serif">{lang === "uk" ? m.name_uk : m.name_en}</h2>
+                  <div className="mini-card-meta">
+                    {m.scale_mm} mm · {m.price_uah} ₴
+                  </div>
+                  <div className="mini-card-actions">
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      style={{ padding: "7px 14px", fontSize: 13 }}
+                      onClick={() => selectMiniatureFor(m, "anvil")}
+                    >
+                      {t.customize}
+                    </button>
+
+                    {cartEntry ? (
+                      <div className="catalog-qty-stepper" aria-label={t.addToCart}>
+                        <button
+                          type="button"
+                          className="catalog-qty-btn"
+                          onClick={() => updateCartQty(cartEntry.id, -1)}
+                          aria-label="Decrease quantity"
+                        >
+                          −
+                        </button>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          max={99}
+                          className="catalog-qty-input"
+                          value={cartEntry.quantity}
+                          aria-label="Quantity"
+                          onChange={(e) => {
+                            const val = parseInt(e.target.value, 10);
+                            if (Number.isNaN(val)) return;
+                            setCartQty(cartEntry.id, val);
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="catalog-qty-btn"
+                          onClick={() => updateCartQty(cartEntry.id, 1)}
+                          aria-label="Increase quantity"
+                        >
+                          +
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="catalog-cart-btn"
+                        aria-label={t.addToCart}
+                        title={t.addToCart}
+                        onClick={() => addMiniatureToCart(m)}
+                      >
+                        <svg
+                          aria-hidden="true"
+                          width="17"
+                          height="17"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.9"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <circle cx="9" cy="20" r="1.5" />
+                          <circle cx="18" cy="20" r="1.5" />
+                          <path d="M2.5 4h2.6l2.2 10.6a1.5 1.5 0 0 0 1.5 1.2h9.2a1.5 1.5 0 0 0 1.4-1.1L21 8.5H6.3" />
+                          <path d="M13.5 4v4M11.5 6h4" />
+                        </svg>
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
           </div>
         )}
       </div>

@@ -90,7 +90,7 @@ export const AuthPage: React.FC = () => {
                   <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
                     <span className="status-badge">{tAdmin.statusLabels[o.status] || o.status}</span>
                     <strong style={{ color: "var(--accent)" }}>
-                      {lang === "uk" ? `${o.total_uah} ₴` : `$${o.total_usd}`}
+                      {o.total_uah} ₴
                     </strong>
                   </div>
                 </div>
@@ -122,10 +122,6 @@ export const AuthPage: React.FC = () => {
             {t.registerTab}
           </button>
         </div>
-
-        <p style={{ fontSize: 13.5, color: "var(--muted)", lineHeight: 1.5, marginBottom: 18 }}>
-          {t.subtitle}
-        </p>
 
         <form onSubmit={handleSubmit}>
           {mode === "register" && (

@@ -36,7 +36,6 @@ export const HomePage: React.FC = () => {
               src={theme === "night" ? "/assets/hero_workshop_night.jpg" : "/assets/hero_workshop_day.jpg"}
               alt="ForgeMini Workshop"
             />
-            <span className="hero-stl-hint">{t.stlBadge}</span>
             <div className="hero-stl-overlay">
               <StlViewer
                 stlUrl={heroMini?.stl_url || "/models/01_mz_paladin.stl"}

@@ -1,29 +1,59 @@
-import React, { useEffect, useRef, useState } from "react";
-import type { Generate3DResponse, ParsedCharacterSheet } from "@forgemini/shared";
-import { computeForgePrice, useApp } from "../context/AppContext";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import type { Generate3DResponse, MiniatureCategory, ParsedCharacterSheet, PrintScale, ResinType } from "@forgemini/shared";
+import {
+  computeForgePrice,
+  useApp,
+  type BaseDiameterMm,
+  type BaseShape,
+} from "../context/AppContext";
 import { TEXT } from "../i18n/translations";
-import { StlViewer, type StlMetrics } from "../components/StlViewer";
+import {
+  StlViewer,
+  type AnvilStudioOptions,
+  type CameraPreset,
+  type StlMetrics,
+  type StudioMaterialMode,
+} from "../components/StlViewer";
 import { DEMO_SHEETS, parseCharacterSheetJson } from "../utils/sheetParser";
 
-type AnvilTab = "builder" | "sheet" | "ai3d";
+type AnvilTab = "builder" | "models" | "sheet" | "ai3d";
 type AiMode = "text" | "image";
 
 const QUICK_PROMPTS_UK = [
-  "Лицар-паладин із мечем і щитом",
-  "Тіньовий асасин з парними кинджалами",
-  "Кістяний ліч-некромант із посохом",
+  "Паладин із щитом і списом",
+  "Тіньовий асасин з кинджалами",
+  "Ліч-некромант із посохом",
 ];
 const QUICK_PROMPTS_EN = [
-  "Armored oathsworn paladin with shield",
-  "Hooded shadow assassin with twin daggers",
-  "Skeletal necromancer lich with skull staff",
+  "Paladin with spear and shield",
+  "Shadow assassin with twin daggers",
+  "Necromancer lich with skull staff",
 ];
+
+const BASE_SHAPES: BaseShape[] = ["round", "square", "hex", "none"];
+const BASE_DIAMETERS: BaseDiameterMm[] = [25, 32, 50, 75];
 
 export const AnvilPage: React.FC = () => {
   const { lang, theme, miniatures, forge, setForge, setPage, addToCart } = useApp();
   const t = TEXT[lang].anvil;
+  const tCat = TEXT[lang].catalog;
 
   const [tab, setTab] = useState<AnvilTab>("builder");
+  const [modelCat, setModelCat] = useState<"all" | MiniatureCategory>("all");
+  const [modelQuery, setModelQuery] = useState("");
+
+  // Viewport studio controls
+  const [showGrid, setShowGrid] = useState(true);
+  const [wireframe, setWireframe] = useState(false);
+  const [showRuler, setShowRuler] = useState(true);
+  const [autoSpin, setAutoSpin] = useState(false);
+  const [materialMode, setMaterialMode] = useState<StudioMaterialMode>(
+    forge.resinType === "abs_like" ? "abs_like" : "grey_8k"
+  );
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>("default");
+  const [cameraPresetSeq, setCameraPresetSeq] = useState(0);
+
+  // VTT & AI states
   const [aiMode, setAiMode] = useState<AiMode>("text");
   const [metrics, setMetrics] = useState<StlMetrics | null>(null);
   const [parsedSheet, setParsedSheet] = useState<ParsedCharacterSheet | null>(null);
@@ -53,6 +83,54 @@ export const AnvilPage: React.FC = () => {
   const title = forge.customStlName || (lang === "uk" ? forge.miniatureTitleUk : forge.miniatureTitleEn);
   const activeMini = miniatures.find((m) => m.slug === forge.miniatureSlug);
 
+  const filteredModels = useMemo(() => {
+    const q = modelQuery.trim().toLowerCase();
+    return miniatures.filter((m) => {
+      if (modelCat !== "all" && m.category !== modelCat) return false;
+      if (q) {
+        const hay = `${m.name_uk} ${m.name_en}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [miniatures, modelCat, modelQuery]);
+
+  const studioOptions = useMemo<AnvilStudioOptions>(
+    () => ({
+      showGrid,
+      wireframe,
+      showRuler,
+      materialMode,
+      baseShape: forge.baseShape,
+      baseDiameterMm: forge.baseDiameterMm,
+      scaleFactor: forge.scaleFactor,
+      yawOffsetDeg: forge.yawOffsetDeg,
+      offsetX: forge.offsetX,
+      offsetZ: forge.offsetZ,
+      cameraPreset,
+      cameraPresetSeq,
+    }),
+    [
+      showGrid,
+      wireframe,
+      showRuler,
+      materialMode,
+      forge.baseShape,
+      forge.baseDiameterMm,
+      forge.scaleFactor,
+      forge.yawOffsetDeg,
+      forge.offsetX,
+      forge.offsetZ,
+      cameraPreset,
+      cameraPresetSeq,
+    ]
+  );
+
+  const triggerCamera = (preset: CameraPreset) => {
+    setCameraPreset(preset);
+    setCameraPresetSeq((s) => s + 1);
+  };
+
   const handleStlFile = async (file: File) => {
     const buf = await file.arrayBuffer();
     setForge((prev) => ({
@@ -61,6 +139,9 @@ export const AnvilPage: React.FC = () => {
       miniatureTitleUk: file.name,
       miniatureTitleEn: file.name,
       frontYawDeg: 0,
+      yawOffsetDeg: 0,
+      offsetX: 0,
+      offsetZ: 0,
       customStlName: file.name,
       customStlBuffer: buf,
     }));
@@ -105,276 +186,629 @@ export const AnvilPage: React.FC = () => {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          mode: aiMode === "image" && aiArtName ? "image" : "text",
+          mode: aiMode,
           prompt: aiPrompt.trim() || aiArtName,
           imageName: aiArtName || undefined,
           apiKey: aiKey.trim() || undefined,
         }),
       });
       const data = (await res.json()) as Generate3DResponse;
-      const match = miniatures.find((m) => m.slug === data.matchedSlug);
-      setForge((prev) => ({
-        ...prev,
-        miniatureSlug: data.matchedSlug,
-        miniatureTitleUk: match?.name_uk ?? data.matchedSlug,
-        miniatureTitleEn: match?.name_en ?? data.matchedSlug,
-        stlUrl: data.stlUrl,
-        frontYawDeg: match?.front_yaw_deg ?? 0,
-        customStlBuffer: undefined,
-        customStlName: undefined,
-        magicSchool: "none",
-      }));
+      if (data.matchedSlug) {
+        const match = miniatures.find((m) => m.slug === data.matchedSlug);
+        if (match) {
+          setForge((prev) => ({
+            ...prev,
+            miniatureSlug: match.slug,
+            miniatureTitleUk: match.name_uk,
+            miniatureTitleEn: match.name_en,
+            stlUrl: match.stl_url,
+            frontYawDeg: match.front_yaw_deg ?? 0,
+            customStlBuffer: undefined,
+            customStlName: undefined,
+            magicSchool: "none",
+          }));
+        }
+      }
       setAiStatus(lang === "uk" ? data.messageUk : data.messageEn);
     } catch (err) {
-      setAiStatus(String(err));
+      setAiStatus(err instanceof Error ? err.message : String(err));
     } finally {
       setAiLoading(false);
     }
   };
 
-  const pushCurrentToCart = () => {
-    addToCart({
+  const buildCartPayload = () => {
+    const baseSpec =
+      forge.baseShape === "none"
+        ? lang === "uk"
+          ? "Без підставки"
+          : "No base"
+        : `${t.baseShapes[forge.baseShape]} ${forge.baseDiameterMm}mm`;
+    const dimText = metrics
+      ? `${metrics.widthMm}×${metrics.depthMm}×${metrics.heightMm} mm · ${baseSpec}`
+      : baseSpec;
+
+    return {
       miniatureSlug: forge.miniatureSlug,
       miniatureTitle: title,
       titleUk: forge.customStlName || forge.miniatureTitleUk,
       titleEn: forge.customStlName || forge.miniatureTitleEn,
-      stlUrl: forge.customStlBuffer ? undefined : forge.stlUrl,
-      frontYawDeg: forge.frontYawDeg,
+      stlUrl: forge.stlUrl,
+      frontYawDeg: forge.frontYawDeg + forge.yawOffsetDeg,
       scaleMm: forge.scaleMm,
       resinType: forge.resinType,
-      magicSchool: "none",
+      magicSchool: "none" as const,
       quantity: 1,
       unitPriceUah: prices.uah,
       unitPriceUsd: prices.usd,
       characterSummary: forge.characterSummary,
-      dimensionsText: metrics ? `${metrics.widthMm} × ${metrics.depthMm} × ${metrics.heightMm} mm · ${metrics.volumeCm3} cm³` : undefined,
-    });
+      dimensionsText: dimText,
+    };
   };
 
+  const handleAddToCart = () => {
+    addToCart(buildCartPayload());
+    setAddedFeedback(true);
+    window.setTimeout(() => setAddedFeedback(false), 2400);
+  };
+
+  const handleOrderNow = () => {
+    addToCart(buildCartPayload());
+    setPage("order");
+  };
+
+  const handleDownloadStl = () => {
+    if (forge.customStlBuffer) {
+      const blob = new Blob([forge.customStlBuffer], { type: "model/stl" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = forge.customStlName || "forgemini_custom.stl";
+      a.click();
+      URL.revokeObjectURL(url);
+      return;
+    }
+    const a = document.createElement("a");
+    a.href = forge.stlUrl;
+    a.download = `${forge.miniatureSlug}.stl`;
+    a.click();
+  };
+
+  const effectiveHeightMm = Math.round(forge.scaleMm * forge.scaleFactor);
+  const tabIndex = (["builder", "models", "sheet", "ai3d"] as AnvilTab[]).indexOf(tab);
+
   return (
-    <main className="container anvil-layout">
-      <section className="anvil-stage">
-        <div style={{ alignSelf: "flex-start", fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>
-          {t.axisHint}
-        </div>
-
-        <div className="anvil-stage-viewer">
-          <StlViewer
-            stlUrl={forge.stlUrl}
-            customBuffer={forge.customStlBuffer}
-            frontYawDeg={forge.frontYawDeg}
-            theme={theme}
-            targetScaleMm={forge.scaleMm}
-            onMetrics={setMetrics}
+    <main className="container anvil-studio-page">
+      <div className="anvil-studio-grid">
+        {/* Left: 2.5D Anvil Workbench Stage + Interactive 3D Canvas */}
+        <section className="anvil-stage-card">
+          <img
+            src="/assets/anvil_stage.jpg"
+            alt=""
+            aria-hidden="true"
+            className="anvil-stage-backdrop"
           />
-        </div>
+          <div className="anvil-stage-vignette" aria-hidden="true" />
 
-        {metrics && (
-          <div style={{ fontSize: 12.5, color: "var(--muted)", marginBottom: 8, textAlign: "center" }}>
-            {t.dimensions}: <strong style={{ color: "var(--text)" }}>{metrics.widthMm} × {metrics.depthMm} × {metrics.heightMm} mm</strong>
-            {" · "}
-            {t.volume}: <strong style={{ color: "var(--text)" }}>{metrics.volumeCm3} cm³</strong> ({metrics.triangles} tris)
+          {/* Top-left compact model HUD */}
+          <div className="anvil-hud-top">
+            <div className="anvil-hud-title">
+              <strong className="serif">{title}</strong>
+              <span className="anvil-hud-meta">
+                {effectiveHeightMm} mm
+                {metrics ? ` · ${metrics.widthMm}×${metrics.depthMm} mm · ${metrics.volumeCm3} cm³` : ""}
+              </span>
+            </div>
+
+            <div className="anvil-hud-quick">
+              <input
+                ref={stlInputRef}
+                type="file"
+                accept=".stl"
+                style={{ display: "none" }}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) handleStlFile(f);
+                }}
+              />
+              <button
+                type="button"
+                className="anvil-icon-btn"
+                title={t.dropHint}
+                aria-label={t.dropHint}
+                onClick={() => stlInputRef.current?.click()}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                className="anvil-icon-btn"
+                title={t.exportStl}
+                aria-label={t.exportStl}
+                onClick={handleDownloadStl}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+              </button>
+            </div>
           </div>
-        )}
 
-        <div className="anvil-controls">
-          <input
-            ref={stlInputRef}
-            type="file"
-            accept=".stl"
-            style={{ display: "none" }}
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) handleStlFile(f);
-            }}
-          />
-          <button className="pill-btn" onClick={() => stlInputRef.current?.click()}>
-            + {t.dropHint}
-          </button>
-          <button
-            className="pill-btn"
-            onClick={() => setForge((prev) => ({ ...prev, frontYawDeg: (prev.frontYawDeg + 90) % 360 }))}
-            title="Turn 90°"
-          >
-            ⟲ 90°
-          </button>
-        </div>
-      </section>
+          {/* 3D Miniature + Perspective Grid + Base + Ruler */}
+          <div className="anvil-canvas-layer">
+            <StlViewer
+              stlUrl={forge.customStlBuffer ? undefined : forge.stlUrl}
+              customBuffer={forge.customStlBuffer}
+              frontYawDeg={forge.frontYawDeg}
+              theme={theme}
+              autoSpin={autoSpin}
+              targetScaleMm={forge.scaleMm}
+              studioOptions={studioOptions}
+              onMetrics={setMetrics}
+            />
+          </div>
 
-      <aside className="anvil-panel">
-        <div>
-          <div className="step-num" style={{ marginBottom: 4 }}>{t.kicker}</div>
-          <h1 className="serif" style={{ fontSize: 30, fontWeight: 500, marginBottom: 14 }}>{title}</h1>
+          {/* Floating bottom-center icon-only Camera & Viewport Toolbar */}
+          <div className="anvil-viewport-toolbar" role="toolbar" aria-label="Viewport tools">
+            <button
+              type="button"
+              className={`anvil-tool-btn ${cameraPreset === "front" ? "active" : ""}`}
+              title={lang === "uk" ? "Спереду" : "Front"}
+              aria-label="Front view"
+              onClick={() => triggerCamera("front")}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <rect x="5" y="5" width="14" height="14" rx="2" />
+                <circle cx="12" cy="12" r="2.2" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className={`anvil-tool-btn ${cameraPreset === "side" ? "active" : ""}`}
+              title={lang === "uk" ? "Збоку" : "Side"}
+              aria-label="Side view"
+              onClick={() => triggerCamera("side")}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <rect x="4" y="5" width="10" height="14" rx="2" />
+                <path d="M18 7v10" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className={`anvil-tool-btn ${cameraPreset === "top" ? "active" : ""}`}
+              title={lang === "uk" ? "Зверху" : "Top"}
+              aria-label="Top view"
+              onClick={() => triggerCamera("top")}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <polygon points="12 3 21 8.5 12 14 3 8.5 12 3" />
+                <path d="M3 15.5 12 21l9-5.5" />
+              </svg>
+            </button>
 
-          <div className="filter-tabs" style={{ borderBottom: "1px solid var(--hairline)", paddingBottom: 10 }}>
-            {(["builder", "sheet", "ai3d"] as const).map((k) => (
-              <button key={k} className={`tab-link ${tab === k ? "active" : ""}`} onClick={() => setTab(k)}>
+            <span className="anvil-tool-sep" aria-hidden="true" />
+
+            <button
+              type="button"
+              className={`anvil-tool-btn ${showGrid ? "active" : ""}`}
+              title={lang === "uk" ? "Сітка" : "Grid"}
+              aria-label="Toggle grid"
+              onClick={() => setShowGrid((v) => !v)}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <path d="M3 9h18M3 15h18M9 3v18M15 3v18" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className={`anvil-tool-btn ${showRuler ? "active" : ""}`}
+              title={lang === "uk" ? "Лінійка та D20" : "Scale ruler & D20"}
+              aria-label="Toggle ruler"
+              onClick={() => setShowRuler((v) => !v)}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
+                <path d="M6 3v18M6 6h4M6 10h2.5M6 14h4M6 18h2.5" />
+                <polygon points="16.5 9 21 12 19.5 17 13.5 17 12 12 16.5 9" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className={`anvil-tool-btn ${wireframe ? "active" : ""}`}
+              title="Wireframe"
+              aria-label="Toggle wireframe"
+              onClick={() => setWireframe((v) => !v)}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                <polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2" />
+                <path d="M12 2v20M3 7l18 10M21 7L3 17" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className={`anvil-tool-btn ${autoSpin ? "active" : ""}`}
+              title={lang === "uk" ? "Авто-обертання" : "Auto-spin"}
+              aria-label="Toggle auto-spin"
+              onClick={() => setAutoSpin((v) => !v)}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                <polyline points="21 3 21 9 15 9" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              className="anvil-tool-btn"
+              title={lang === "uk" ? "Скинути ракурс" : "Reset view"}
+              aria-label="Reset camera"
+              onClick={() => {
+                setAutoSpin(false);
+                triggerCamera("default");
+              }}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                <path d="M3 3v5h5" />
+              </svg>
+            </button>
+          </div>
+        </section>
+
+        {/* Right: Studio Inspector Panel */}
+        <aside className="anvil-inspector">
+          {/* 4-tab sliding studio bar */}
+          <div className="anvil-tabs-bar" style={{ "--tab-idx": tabIndex } as React.CSSProperties}>
+            <span className="anvil-tabs-thumb" aria-hidden="true" />
+            {(["builder", "models", "sheet", "ai3d"] as AnvilTab[]).map((k) => (
+              <button
+                key={k}
+                type="button"
+                className={`anvil-tab-btn ${tab === k ? "active" : ""}`}
+                onClick={() => setTab(k)}
+              >
                 {t.tabs[k]}
               </button>
             ))}
           </div>
 
-          {tab === "builder" && (
-            <>
-              <div className="panel-sec">
-                <div className="sec-head">
-                  <span>{t.modelSelect}</span>
-                  <strong>{miniatures.length} STL</strong>
-                </div>
-                <select
-                  className="select"
-                  value={forge.miniatureSlug}
-                  onChange={(e) => {
-                    const m = miniatures.find((item) => item.slug === e.target.value);
-                    if (m) {
-                      setForge((prev) => ({
-                        ...prev,
-                        miniatureSlug: m.slug,
-                        miniatureTitleUk: m.name_uk,
-                        miniatureTitleEn: m.name_en,
-                        stlUrl: m.stl_url,
-                        frontYawDeg: m.front_yaw_deg ?? 0,
-                        customStlBuffer: undefined,
-                        customStlName: undefined,
-                        magicSchool: "none",
-                      }));
-                    }
-                  }}
+          <div className="anvil-inspector-body">
+            {/* TAB 1: 3D EDITOR */}
+            {tab === "builder" && (
+              <div className="anvil-panel-stack">
+                {/* Active miniature compact bar -> opens visual picker */}
+                <button
+                  type="button"
+                  className="anvil-model-trigger"
+                  onClick={() => setTab("models")}
                 >
-                  {miniatures.map((m) => (
-                    <option key={m.slug} value={m.slug}>
-                      {lang === "uk" ? m.name_uk : m.name_en} ({m.scale_mm}mm)
-                    </option>
-                  ))}
-                </select>
-                {activeMini && (
-                  <p style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.5, marginTop: 10 }}>
-                    {lang === "uk" ? activeMini.desc_uk : activeMini.desc_en}
-                  </p>
-                )}
-              </div>
-
-              <div className="panel-sec" style={{ borderBottom: "none" }}>
-                <div className="sec-head">
-                  <span>{t.scaleTitle}</span>
-                  <strong>{forge.scaleMm} mm</strong>
-                </div>
-                <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
-                  {([28, 32, 75] as const).map((sc) => (
-                    <button
-                      key={sc}
-                      className={`pill-btn ${forge.scaleMm === sc ? "active" : ""}`}
-                      onClick={() => setForge((p) => ({ ...p, scaleMm: sc }))}
-                    >
-                      {sc} mm
-                    </button>
-                  ))}
-                </div>
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  {(["grey_8k", "abs_like", "stl_only"] as const).map((r) => (
-                    <button
-                      key={r}
-                      className={`pill-btn ${forge.resinType === r ? "active" : ""}`}
-                      onClick={() => setForge((p) => ({ ...p, resinType: r }))}
-                    >
-                      {t.resinOptions[r]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </>
-          )}
-
-          {tab === "sheet" && (
-            <div className="panel-sec" style={{ borderBottom: "none" }}>
-              <p style={{ fontSize: 13.5, color: "var(--muted)", lineHeight: 1.5, marginBottom: 10 }}>
-                {t.sheetIntro}
-              </p>
-
-              <div className="vtt-badges">
-                <span className="vtt-badge">D&amp;D Beyond JSON</span>
-                <span className="vtt-badge">Long Story Short</span>
-                <span className="vtt-badge">Foundry VTT</span>
-              </div>
-
-              <input
-                ref={jsonInputRef}
-                type="file"
-                accept=".json"
-                style={{ display: "none" }}
-                onChange={async (e) => {
-                  const f = e.target.files?.[0];
-                  if (f) applyParsedSheet(await f.text());
-                }}
-              />
-              <div
-                className={`upload-zone ${sheetDragOver ? "drag-over" : ""}`}
-                style={{ marginBottom: 16 }}
-                onClick={() => jsonInputRef.current?.click()}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setSheetDragOver(true);
-                }}
-                onDragLeave={() => setSheetDragOver(false)}
-                onDrop={async (e) => {
-                  e.preventDefault();
-                  setSheetDragOver(false);
-                  const f = e.dataTransfer.files?.[0];
-                  if (f) applyParsedSheet(await f.text());
-                }}
-              >
-                <div style={{ fontWeight: 600, fontSize: 13.5, color: "var(--text)", marginBottom: 3 }}>
-                  {t.sheetDropTitle}
-                </div>
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>{t.sheetDropSub}</div>
-              </div>
-
-              <div style={{ fontSize: 12, fontWeight: 600, color: "var(--muted)", marginBottom: 8 }}>
-                {t.sheetDemoHead}
-              </div>
-              <div className="demo-sheet-list">
-                {DEMO_SHEETS.map((d) => (
-                  <button
-                    key={d.id}
-                    className={`demo-sheet-card ${activeDemoId === d.id ? "active" : ""}`}
-                    onClick={() => applyParsedSheet(d.json, d.id)}
-                  >
-                    <div style={{ fontWeight: 600, fontSize: 13.5 }}>
-                      {lang === "uk" ? d.labelUk : d.labelEn}
-                    </div>
-                    <span style={{ fontSize: 12, color: "var(--brass)" }}>→</span>
-                  </button>
-                ))}
-              </div>
-
-              {sheetError && <p style={{ color: "var(--accent)", fontSize: 13, marginTop: 10 }}>{sheetError}</p>}
-
-              {parsedSheet && (
-                <div className="dossier-card">
-                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
-                    <strong>{parsedSheet.name}</strong>
-                    <span className="vtt-badge">{parsedSheet.source}</span>
+                  <div>
+                    <div className="anvil-micro-label">{t.modelSelect}</div>
+                    <strong className="serif" style={{ fontSize: 16 }}>{title}</strong>
                   </div>
-                  <div style={{ color: "var(--muted)", marginBottom: 6 }}>
-                    {parsedSheet.race} · {parsedSheet.characterClass} · Lvl {parsedSheet.level}
+                  <span className="anvil-change-chip">{lang === "uk" ? "Змінити →" : "Change →"}</span>
+                </button>
+
+                {/* Scale & Fine Height */}
+                <div className="anvil-group">
+                  <div className="anvil-group-head">
+                    <span>{t.scaleTitle}</span>
+                    <strong>{effectiveHeightMm} mm ({Math.round(forge.scaleFactor * 100)}%)</strong>
                   </div>
-                  {parsedSheet.equipment.length > 0 && (
-                    <div className="meta-pills" style={{ marginBottom: 0 }}>
-                      {parsedSheet.equipment.map((eq) => (
-                        <span key={eq} className="meta-pill">
-                          {eq}
-                        </span>
+                  <div className="anvil-pill-row">
+                    {([28, 32, 75] as PrintScale[]).map((sc) => (
+                      <button
+                        key={sc}
+                        type="button"
+                        className={`pill-btn ${forge.scaleMm === sc ? "active" : ""}`}
+                        onClick={() => setForge((p) => ({ ...p, scaleMm: sc, scaleFactor: 1 }))}
+                      >
+                        {sc} mm
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="range"
+                    className="anvil-slider"
+                    min={0.75}
+                    max={1.35}
+                    step={0.05}
+                    value={forge.scaleFactor}
+                    aria-label={t.scaleTitle}
+                    onChange={(e) => setForge((p) => ({ ...p, scaleFactor: Number(e.target.value) }))}
+                  />
+                </div>
+
+                {/* 3D Base Builder */}
+                <div className="anvil-group">
+                  <div className="anvil-group-head">
+                    <span>{t.baseTitle}</span>
+                    <strong>
+                      {forge.baseShape === "none"
+                        ? t.baseShapes.none
+                        : `${t.baseShapes[forge.baseShape]} · ${forge.baseDiameterMm} mm`}
+                    </strong>
+                  </div>
+                  <div className="anvil-pill-row">
+                    {BASE_SHAPES.map((shape) => (
+                      <button
+                        key={shape}
+                        type="button"
+                        className={`pill-btn ${forge.baseShape === shape ? "active" : ""}`}
+                        onClick={() => setForge((p) => ({ ...p, baseShape: shape }))}
+                      >
+                        {t.baseShapes[shape]}
+                      </button>
+                    ))}
+                  </div>
+                  {forge.baseShape !== "none" && (
+                    <div className="anvil-pill-row" style={{ marginTop: 8 }}>
+                      {BASE_DIAMETERS.map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          className={`pill-btn ${forge.baseDiameterMm === d ? "active" : ""}`}
+                          onClick={() => setForge((p) => ({ ...p, baseDiameterMm: d }))}
+                        >
+                          Ø{d}
+                        </button>
                       ))}
                     </div>
                   )}
                 </div>
-              )}
-            </div>
-          )}
 
-          {tab === "ai3d" && (
-            <div className="panel-sec" style={{ borderBottom: "none" }}>
-              <div style={{ marginBottom: 14 }}>
+                {/* Resin & Material Preview */}
+                <div className="anvil-group">
+                  <div className="anvil-group-head">
+                    <span>{t.resinTitle}</span>
+                    <div className="anvil-swatch-row">
+                      {(
+                        [
+                          ["grey_8k", "#b9b4ab", "8K Grey"],
+                          ["abs_like", "#4e545e", "ABS+"],
+                          ["bronze", "#c29254", "Bronze"],
+                        ] as const
+                      ).map(([mode, hex, lbl]) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          className={`anvil-swatch ${materialMode === mode ? "active" : ""}`}
+                          style={{ background: hex }}
+                          title={lbl}
+                          aria-label={lbl}
+                          onClick={() => setMaterialMode(mode)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  <div className="anvil-pill-row">
+                    {(["grey_8k", "abs_like", "stl_only"] as ResinType[]).map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        className={`pill-btn ${forge.resinType === r ? "active" : ""}`}
+                        onClick={() => {
+                          setForge((p) => ({ ...p, resinType: r }));
+                          if (r === "abs_like") setMaterialMode("abs_like");
+                          else if (r === "grey_8k") setMaterialMode("grey_8k");
+                        }}
+                      >
+                        {t.resinOptions[r]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Orientation & Grid Nudge */}
+                <div className="anvil-group">
+                  <div className="anvil-group-head">
+                    <span>{t.poseTitle}</span>
+                    <strong>{forge.yawOffsetDeg}°</strong>
+                  </div>
+                  <div className="anvil-pill-row">
+                    <button
+                      type="button"
+                      className="pill-btn"
+                      onClick={() => setForge((p) => ({ ...p, yawOffsetDeg: (p.yawOffsetDeg - 90 + 360) % 360 }))}
+                    >
+                      −90°
+                    </button>
+                    <button
+                      type="button"
+                      className="pill-btn"
+                      onClick={() => setForge((p) => ({ ...p, yawOffsetDeg: (p.yawOffsetDeg + 90) % 360 }))}
+                    >
+                      +90°
+                    </button>
+                    <button
+                      type="button"
+                      className="pill-btn"
+                      onClick={() => setForge((p) => ({ ...p, yawOffsetDeg: 0, offsetX: 0, offsetZ: 0 }))}
+                    >
+                      {lang === "uk" ? "Центр" : "Center"}
+                    </button>
+                  </div>
+                  <div className="anvil-nudge-grid">
+                    <label>
+                      <span>X</span>
+                      <input
+                        type="range"
+                        className="anvil-slider"
+                        min={-0.45}
+                        max={0.45}
+                        step={0.05}
+                        value={forge.offsetX}
+                        onChange={(e) => setForge((p) => ({ ...p, offsetX: Number(e.target.value) }))}
+                      />
+                    </label>
+                    <label>
+                      <span>Z</span>
+                      <input
+                        type="range"
+                        className="anvil-slider"
+                        min={-0.45}
+                        max={0.45}
+                        step={0.05}
+                        value={forge.offsetZ}
+                        onChange={(e) => setForge((p) => ({ ...p, offsetZ: Number(e.target.value) }))}
+                      />
+                    </label>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 2: VISUAL CATALOG MODEL PICKER */}
+            {tab === "models" && (
+              <div className="anvil-panel-stack">
+                <div className="anvil-picker-tools">
+                  <input
+                    className="input"
+                    placeholder={tCat.searchPlaceholder}
+                    value={modelQuery}
+                    onChange={(e) => setModelQuery(e.target.value)}
+                  />
+                  <div className="anvil-pill-row">
+                    {(["all", "heroes", "mages", "monsters"] as const).map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        className={`pill-btn ${modelCat === c ? "active" : ""}`}
+                        onClick={() => setModelCat(c)}
+                      >
+                        {tCat.cats[c]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="anvil-model-grid">
+                  {filteredModels.map((m) => {
+                    const isSelected = activeMini?.slug === m.slug && !forge.customStlBuffer;
+                    return (
+                      <button
+                        key={m.slug}
+                        type="button"
+                        className={`anvil-model-card ${isSelected ? "active" : ""}`}
+                        onClick={() => {
+                          setForge((prev) => ({
+                            ...prev,
+                            miniatureSlug: m.slug,
+                            miniatureTitleUk: m.name_uk,
+                            miniatureTitleEn: m.name_en,
+                            stlUrl: m.stl_url,
+                            frontYawDeg: m.front_yaw_deg ?? 0,
+                            yawOffsetDeg: 0,
+                            offsetX: 0,
+                            offsetZ: 0,
+                            scaleMm: m.scale_mm,
+                            customStlBuffer: undefined,
+                            customStlName: undefined,
+                          }));
+                        }}
+                      >
+                        <div className="anvil-model-card-top">
+                          <span className="anvil-cat-tag">{tCat.cats[m.category]}</span>
+                          <span className="anvil-scale-tag">{m.scale_mm}mm</span>
+                        </div>
+                        <div className="anvil-model-card-name serif">
+                          {lang === "uk" ? m.name_uk : m.name_en}
+                        </div>
+                        <div className="anvil-model-card-price">{m.price_uah} ₴</div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ width: "100%" }}
+                  onClick={() => stlInputRef.current?.click()}
+                >
+                  + {t.dropHint}
+                </button>
+              </div>
+            )}
+
+            {/* TAB 3: VTT CHARACTER SHEET IMPORT */}
+            {tab === "sheet" && (
+              <div className="anvil-panel-stack">
+                <div className="anvil-micro-label">{t.sheetIntro}</div>
+
+                <input
+                  ref={jsonInputRef}
+                  type="file"
+                  accept=".json,application/json"
+                  style={{ display: "none" }}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) f.text().then((txt) => applyParsedSheet(txt));
+                  }}
+                />
+
+                <div
+                  className={`upload-zone ${sheetDragOver ? "dragover" : ""}`}
+                  onClick={() => jsonInputRef.current?.click()}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setSheetDragOver(true);
+                  }}
+                  onDragLeave={() => setSheetDragOver(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setSheetDragOver(false);
+                    const f = e.dataTransfer.files?.[0];
+                    if (f) f.text().then((txt) => applyParsedSheet(txt));
+                  }}
+                >
+                  <strong>{t.sheetDropTitle}</strong>
+                  <span>{t.sheetDropSub}</span>
+                </div>
+
+                {sheetError && <div style={{ color: "var(--accent)", fontSize: 13 }}>{sheetError}</div>}
+
+                <div className="anvil-group">
+                  <div className="anvil-group-head">
+                    <span>{t.sheetDemoHead}</span>
+                  </div>
+                  <div className="anvil-pill-row">
+                    {DEMO_SHEETS.map((demo) => (
+                      <button
+                        key={demo.id}
+                        type="button"
+                        className={`pill-btn ${activeDemoId === demo.id ? "active" : ""}`}
+                        onClick={() => applyParsedSheet(JSON.stringify(demo.json), demo.id)}
+                      >
+                        {lang === "uk" ? demo.labelUk : demo.labelEn}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {parsedSheet && (
+                  <div className="anvil-sheet-card">
+                    <div className="anvil-sheet-head">
+                      <strong className="serif">{parsedSheet.name}</strong>
+                      <span>Lvl {parsedSheet.level}</span>
+                    </div>
+                    <div className="anvil-micro-label">
+                      {parsedSheet.race} · {parsedSheet.characterClass}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* TAB 4: AI / REFERENCE ART */}
+            {tab === "ai3d" && (
+              <div className="anvil-panel-stack">
                 <div className="seg-control" data-active-index={aiMode === "text" ? 0 : 1} style={{ width: "100%" }}>
                   <span className="seg-thumb" aria-hidden="true" />
                   <button
@@ -392,67 +826,46 @@ export const AnvilPage: React.FC = () => {
                     {t.aiModeArt}
                   </button>
                 </div>
-              </div>
 
-              {aiMode === "text" ? (
-                <>
-                  <div className="field">
-                    <label>{t.aiPromptLabel}</label>
-                    <textarea
-                      className="textarea"
-                      rows={3}
-                      placeholder={t.aiPromptPlaceholder}
-                      value={aiPrompt}
-                      onChange={(e) => setAiPrompt(e.target.value)}
-                    />
-                  </div>
-                  <div className="meta-pills" style={{ marginBottom: 14 }}>
-                    {(lang === "uk" ? QUICK_PROMPTS_UK : QUICK_PROMPTS_EN).map((qp) => (
-                      <button
-                        key={qp}
-                        type="button"
-                        className="pill-btn"
-                        style={{ padding: "4px 10px", fontSize: 11.5 }}
-                        onClick={() => setAiPrompt(qp)}
-                      >
-                        {qp}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              ) : (
-                <div style={{ marginBottom: 14 }}>
-                  <input
-                    ref={artInputRef}
-                    type="file"
-                    accept="image/*"
-                    style={{ display: "none" }}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) handleArtFile(f);
-                    }}
-                  />
-                  {aiArtPreviewUrl ? (
-                    <div className="art-preview-box">
-                      <img src={aiArtPreviewUrl} alt={aiArtName} />
-                      <div style={{ flex: 1, fontSize: 13 }}>
-                        <strong>{aiArtName}</strong>
-                      </div>
-                      <button
-                        className="btn-quiet"
-                        style={{ fontSize: 12, color: "var(--accent)" }}
-                        onClick={() => {
-                          if (aiArtPreviewUrl) URL.revokeObjectURL(aiArtPreviewUrl);
-                          setAiArtPreviewUrl(null);
-                          setAiArtName("");
-                        }}
-                      >
-                        ×
-                      </button>
+                {aiMode === "text" ? (
+                  <>
+                    <div className="field" style={{ marginBottom: 0 }}>
+                      <label>{t.aiPromptLabel}</label>
+                      <textarea
+                        className="textarea"
+                        rows={3}
+                        placeholder={t.aiPromptPlaceholder}
+                        value={aiPrompt}
+                        onChange={(e) => setAiPrompt(e.target.value)}
+                      />
                     </div>
-                  ) : (
+                    <div className="anvil-pill-row">
+                      {(lang === "uk" ? QUICK_PROMPTS_UK : QUICK_PROMPTS_EN).map((qp) => (
+                        <button
+                          key={qp}
+                          type="button"
+                          className="pill-btn"
+                          onClick={() => setAiPrompt(qp)}
+                        >
+                          {qp}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <input
+                      ref={artInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      style={{ display: "none" }}
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) handleArtFile(f);
+                      }}
+                    />
                     <div
-                      className={`upload-zone ${artDragOver ? "drag-over" : ""}`}
+                      className={`upload-zone ${artDragOver ? "dragover" : ""}`}
                       onClick={() => artInputRef.current?.click()}
                       onDragOver={(e) => {
                         e.preventDefault();
@@ -466,91 +879,68 @@ export const AnvilPage: React.FC = () => {
                         if (f) handleArtFile(f);
                       }}
                     >
-                      <div style={{ fontSize: 13, fontWeight: 500 }}>{t.aiArtDrop}</div>
+                      {aiArtPreviewUrl ? (
+                        <img src={aiArtPreviewUrl} alt="Reference" style={{ maxHeight: 130, borderRadius: 6 }} />
+                      ) : (
+                        <strong>{t.aiArtDrop}</strong>
+                      )}
                     </div>
-                  )}
-                </div>
-              )}
+                  </>
+                )}
 
-              <button className="btn-primary" style={{ width: "100%" }} disabled={aiLoading} onClick={handleAiGenerate}>
-                {aiLoading ? "..." : t.aiBtn}
-              </button>
-
-              {aiStatus && (
-                <div className="dossier-card" style={{ marginTop: 12 }}>
-                  {aiStatus}
-                </div>
-              )}
-
-              <details className="disclosure-box">
-                <summary>{t.aiKeySummary}</summary>
-                <div className="field" style={{ marginBottom: 0 }}>
-                  <label>{t.aiKeyLabel}</label>
+                <details className="anvil-api-details">
+                  <summary>{t.aiKeySummary}</summary>
                   <input
-                    type="password"
                     className="input"
-                    placeholder="msy_... (optional)"
+                    type="password"
+                    placeholder="msy_..."
                     value={aiKey}
                     onChange={(e) => setAiKey(e.target.value)}
                   />
-                </div>
-              </details>
-            </div>
-          )}
-        </div>
+                </details>
 
-        <div style={{ paddingTop: 14, borderTop: "1px solid var(--hairline)" }}>
-          <div className="anvil-price-bar">
-            <span className="serif" style={{ fontSize: 28, fontWeight: 500 }}>
-              {lang === "uk" ? `${prices.uah} ₴` : `$${prices.usd}`}
-            </span>
-            <span style={{ fontSize: 13, color: "var(--muted)" }}>{t.resinOptions[forge.resinType]}</span>
-          </div>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  style={{ width: "100%" }}
+                  disabled={aiLoading || (!aiPrompt.trim() && !aiArtName)}
+                  onClick={handleAiGenerate}
+                >
+                  {aiLoading ? "..." : t.aiBtn}
+                </button>
 
-          <div className="anvil-cta-row">
-            <button
-              className="btn-primary"
-              onClick={() => {
-                pushCurrentToCart();
-                setAddedFeedback(true);
-                window.setTimeout(() => setAddedFeedback(false), 3000);
-              }}
-            >
-              {t.addToCartBtn}
-            </button>
-
-            <button
-              className="btn-secondary"
-              onClick={() => {
-                pushCurrentToCart();
-                setPage("order");
-              }}
-            >
-              {t.orderNowBtn}
-            </button>
-
-            {forge.stlUrl && !forge.customStlBuffer && (
-              <a
-                href={forge.stlUrl}
-                download
-                className="btn-quiet anvil-export-link"
-                style={{ fontSize: 13, color: "var(--brass)", textDecoration: "none" }}
-              >
-                {t.exportStl}
-              </a>
+                {aiStatus && <div className="anvil-micro-label">{aiStatus}</div>}
+              </div>
             )}
           </div>
 
-          {addedFeedback && (
-            <div style={{ marginTop: 10, display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 13, color: "var(--brass)" }}>
-              <span>✓ {t.addedNotice}</span>
-              <button className="btn-quiet" style={{ fontSize: 13, color: "var(--accent)" }} onClick={() => setPage("order")}>
-                {t.goCartLink}
+          {/* Sticky Inspector Footer: Price in UAH + Forged Actions */}
+          <div className="anvil-inspector-footer">
+            <div className="anvil-price-row">
+              <div>
+                <div className="anvil-price-main serif">{prices.uah} ₴</div>
+                <div className="anvil-micro-label">
+                  {effectiveHeightMm}mm · {t.resinOptions[forge.resinType]}
+                </div>
+              </div>
+              {addedFeedback && (
+                <button type="button" className="btn-quiet" style={{ color: "var(--brass)", fontSize: 13 }} onClick={() => setPage("order")}>
+                  {t.goCartLink}
+                </button>
+              )}
+            </div>
+
+            <div className="anvil-footer-actions">
+              <button type="button" className="btn-primary" style={{ flex: 1 }} onClick={handleAddToCart}>
+                {addedFeedback ? `✓ ${t.addedNotice}` : t.addToCartBtn}
+              </button>
+              <button type="button" className="btn-secondary" onClick={handleOrderNow}>
+                {t.orderNowBtn}
               </button>
             </div>
-          )}
-        </div>
-      </aside>
+          </div>
+        </aside>
+      </div>
     </main>
   );
 };

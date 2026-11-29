@@ -30,6 +30,24 @@ export interface ProceduralLightConfig {
   flicker?: boolean;
 }
 
+export type StudioMaterialMode = "grey_8k" | "abs_like" | "bronze";
+export type CameraPreset = "default" | "front" | "side" | "top";
+
+export interface AnvilStudioOptions {
+  showGrid: boolean;
+  wireframe: boolean;
+  showRuler: boolean;
+  materialMode: StudioMaterialMode;
+  baseShape: "round" | "square" | "hex" | "none";
+  baseDiameterMm: 25 | 32 | 50 | 75;
+  scaleFactor: number;
+  yawOffsetDeg: number;
+  offsetX: number;
+  offsetZ: number;
+  cameraPreset: CameraPreset;
+  cameraPresetSeq: number;
+}
+
 interface StlViewerProps {
   stlUrl?: string;
   customBuffer?: ArrayBuffer;
@@ -39,6 +57,7 @@ interface StlViewerProps {
   targetScaleMm?: PrintScale;
   allowPageScroll?: boolean;
   lightConfig?: ProceduralLightConfig;
+  studioOptions?: AnvilStudioOptions;
   onMetrics?: (m: StlMetrics) => void;
   className?: string;
 }
@@ -173,6 +192,7 @@ export const StlViewer: React.FC<StlViewerProps> = ({
   targetScaleMm = 32,
   allowPageScroll = false,
   lightConfig,
+  studioOptions,
   onMetrics,
   className = "",
 }) => {
@@ -189,6 +209,10 @@ export const StlViewer: React.FC<StlViewerProps> = ({
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const tiltGroupRef = useRef<THREE.Group | null>(null);
   const spinGroupRef = useRef<THREE.Group | null>(null);
+  const studioGroupRef = useRef<THREE.Group | null>(null);
+  const baseMeshRef = useRef<THREE.Mesh | null>(null);
+  const gridRef = useRef<THREE.GridHelper | null>(null);
+  const rulerGroupRef = useRef<THREE.Group | null>(null);
   const meshRef = useRef<THREE.Mesh | null>(null);
   const meshIsOwnedRef = useRef(false);
   const shadowRef = useRef<THREE.Mesh | null>(null);
@@ -210,10 +234,11 @@ export const StlViewer: React.FC<StlViewerProps> = ({
 
   // Pure 2-axis physics:
   // horizontal drag -> Y turntable spin (360deg persistent)
-  // vertical drag -> screen-space X pitch (clamped +-30deg, springs back to 0 on release)
+  // vertical drag -> screen-space X pitch (clamped +-30deg, springs back to targetTiltX on release)
   const rotState = useRef({
     yaw: 0.2,
     tiltX: 0,
+    targetTiltX: 0,
     dragging: false,
     touchPending: false,
     pointerId: -1,
@@ -284,6 +309,10 @@ export const StlViewer: React.FC<StlViewerProps> = ({
     spinGroup.position.set(0, -0.95, 0);
     tiltGroup.add(spinGroup);
 
+    const studioGroup = new THREE.Group();
+    studioGroup.position.set(0, -0.95, 0);
+    tiltGroup.add(studioGroup);
+
     const shadowGeom = new THREE.PlaneGeometry(2.05, 2.05);
     shadowGeom.rotateX(-Math.PI / 2);
     const shadowMat = new THREE.MeshBasicMaterial({
@@ -300,12 +329,34 @@ export const StlViewer: React.FC<StlViewerProps> = ({
     cameraRef.current = camera;
     tiltGroupRef.current = tiltGroup;
     spinGroupRef.current = spinGroup;
+    studioGroupRef.current = studioGroup;
     shadowRef.current = shadow;
     lightsRef.current = { hemi, key, fill, rim };
 
     return () => {
       shadowGeom.dispose();
       shadowMat.dispose();
+      if (baseMeshRef.current) {
+        baseMeshRef.current.geometry.dispose();
+        (baseMeshRef.current.material as THREE.Material).dispose();
+        baseMeshRef.current = null;
+      }
+      if (gridRef.current) {
+        gridRef.current.geometry.dispose();
+        const gm = gridRef.current.material;
+        if (Array.isArray(gm)) gm.forEach((m) => m.dispose());
+        else gm.dispose();
+        gridRef.current = null;
+      }
+      if (rulerGroupRef.current) {
+        rulerGroupRef.current.traverse((obj) => {
+          if ((obj as THREE.Mesh).geometry) (obj as THREE.Mesh).geometry.dispose();
+          const m = (obj as THREE.Mesh).material;
+          if (Array.isArray(m)) m.forEach((mm) => mm.dispose());
+          else if (m) m.dispose();
+        });
+        rulerGroupRef.current = null;
+      }
       if (meshRef.current) {
         if (meshIsOwnedRef.current) {
           meshRef.current.geometry.dispose();
@@ -356,8 +407,16 @@ export const StlViewer: React.FC<StlViewerProps> = ({
       const pivotY = Math.max(0.35, model.normHeight * 0.5);
       tiltGroupRef.current.position.set(0, pivotY, 0);
       spinGroupRef.current.position.set(0, -pivotY, 0);
-      cameraRef.current.position.set(0, Math.max(0.85, pivotY + 0.52), 4.3);
-      cameraRef.current.lookAt(0, pivotY - 0.04, 0);
+      if (studioGroupRef.current) {
+        studioGroupRef.current.position.set(0, -pivotY, 0);
+      }
+      if (studioOptions) {
+        cameraRef.current.position.set(0, Math.max(1.05, pivotY + 0.68), 4.75);
+        cameraRef.current.lookAt(0, pivotY + 0.02, 0);
+      } else {
+        cameraRef.current.position.set(0, Math.max(0.85, pivotY + 0.52), 4.3);
+        cameraRef.current.lookAt(0, pivotY - 0.04, 0);
+      }
 
       if (meshRef.current) {
         spinGroupRef.current.remove(meshRef.current);
@@ -418,13 +477,205 @@ export const StlViewer: React.FC<StlViewerProps> = ({
     };
   }, [stlUrl, customBuffer, targetScaleMm, inView]);
 
-  // Apply front orientation changes live without re-parsing STL
+  // Apply front orientation, scale, pose offset, material preview, and wireframe live
   useEffect(() => {
-    if (meshRef.current) {
-      meshRef.current.rotation.y = (frontYawDeg * Math.PI) / 180;
-      rotState.current.needsDraw = true;
+    const mesh = meshRef.current;
+    if (!mesh) return;
+    const yawDeg = frontYawDeg + (studioOptions?.yawOffsetDeg ?? 0);
+    mesh.rotation.y = (yawDeg * Math.PI) / 180;
+
+    if (studioOptions) {
+      const s = studioOptions.scaleFactor || 1;
+      const baseLift = studioOptions.baseShape === "none" ? 0 : 0.12;
+      mesh.scale.set(s, s, s);
+      mesh.position.set(studioOptions.offsetX, baseLift, studioOptions.offsetZ);
+
+      const mat = mesh.material as THREE.MeshStandardMaterial;
+      mat.wireframe = Boolean(studioOptions.wireframe);
+      if (studioOptions.materialMode === "abs_like") {
+        mat.color.setHex(0x565c67);
+        mat.roughness = 0.35;
+        mat.metalness = 0.16;
+      } else if (studioOptions.materialMode === "bronze") {
+        mat.color.setHex(0xc29254);
+        mat.roughness = 0.28;
+        mat.metalness = 0.72;
+      } else {
+        mat.color.setHex(theme === "night" ? 0xc2bcb3 : 0xbcb7ae);
+        mat.roughness = theme === "night" ? 0.46 : 0.48;
+        mat.metalness = theme === "night" ? 0.05 : 0.04;
+      }
+      mat.needsUpdate = true;
+    } else {
+      mesh.scale.set(1, 1, 1);
+      mesh.position.set(0, 0, 0);
     }
-  }, [frontYawDeg, geomVersion]);
+    rotState.current.needsDraw = true;
+  }, [
+    frontYawDeg,
+    geomVersion,
+    theme,
+    studioOptions?.yawOffsetDeg,
+    studioOptions?.scaleFactor,
+    studioOptions?.offsetX,
+    studioOptions?.offsetZ,
+    studioOptions?.baseShape,
+    studioOptions?.wireframe,
+    studioOptions?.materialMode,
+  ]);
+
+  // Build/update 3D Anvil Studio Grid, Custom Base, and Scale Ruler + D20 reference
+  useEffect(() => {
+    const studioGroup = studioGroupRef.current;
+    const spinGroup = spinGroupRef.current;
+    if (!studioGroup || !spinGroup) return;
+
+    // 1) Perspective Grid on the Anvil surface
+    if (gridRef.current) {
+      studioGroup.remove(gridRef.current);
+      gridRef.current.geometry.dispose();
+      const gm = gridRef.current.material;
+      if (Array.isArray(gm)) gm.forEach((m) => m.dispose());
+      else gm.dispose();
+      gridRef.current = null;
+    }
+    if (studioOptions?.showGrid) {
+      const centerColor = theme === "night" ? 0xd4a056 : 0x9b6d32;
+      const lineColor = theme === "night" ? 0x6f685f : 0x7c7469;
+      const grid = new THREE.GridHelper(3.6, 12, centerColor, lineColor);
+      grid.position.y = 0.002;
+      const mats = Array.isArray(grid.material) ? grid.material : [grid.material];
+      mats.forEach((m) => {
+        m.transparent = true;
+        m.opacity = theme === "night" ? 0.48 : 0.42;
+      });
+      studioGroup.add(grid);
+      gridRef.current = grid;
+    }
+
+    // 2) Custom 3D Base Builder inside spinGroup
+    if (baseMeshRef.current) {
+      spinGroup.remove(baseMeshRef.current);
+      baseMeshRef.current.geometry.dispose();
+      (baseMeshRef.current.material as THREE.Material).dispose();
+      baseMeshRef.current = null;
+    }
+    if (studioOptions && studioOptions.baseShape !== "none") {
+      const radMap: Record<25 | 32 | 50 | 75, number> = { 25: 0.56, 32: 0.72, 50: 0.98, 75: 1.25 };
+      const r = radMap[studioOptions.baseDiameterMm] ?? 0.72;
+      const h = 0.14;
+      let geom: THREE.BufferGeometry;
+      if (studioOptions.baseShape === "square") {
+        geom = new THREE.CylinderGeometry(r * 0.92, r, h, 4);
+        geom.rotateY(Math.PI / 4);
+      } else if (studioOptions.baseShape === "hex") {
+        geom = new THREE.CylinderGeometry(r * 0.93, r, h, 6);
+      } else {
+        geom = new THREE.CylinderGeometry(r * 0.92, r, h, 40);
+      }
+      const mat = new THREE.MeshStandardMaterial({
+        color: theme === "night" ? 0x343944 : 0x464a52,
+        roughness: 0.52,
+        metalness: 0.24,
+        wireframe: Boolean(studioOptions.wireframe),
+      });
+      const baseMesh = new THREE.Mesh(geom, mat);
+      baseMesh.position.set(studioOptions.offsetX, h * 0.5, studioOptions.offsetZ);
+      spinGroup.add(baseMesh);
+      baseMeshRef.current = baseMesh;
+    }
+
+    // 3) 3D Height Scale Ruler + 20mm D20 Silhouette
+    if (rulerGroupRef.current) {
+      studioGroup.remove(rulerGroupRef.current);
+      rulerGroupRef.current.traverse((obj) => {
+        if ((obj as THREE.Mesh).geometry) (obj as THREE.Mesh).geometry.dispose();
+        const m = (obj as THREE.Mesh).material;
+        if (Array.isArray(m)) m.forEach((mm) => mm.dispose());
+        else if (m) m.dispose();
+      });
+      rulerGroupRef.current = null;
+    }
+    if (studioOptions?.showRuler) {
+      const rg = new THREE.Group();
+      const brassMat = new THREE.MeshStandardMaterial({
+        color: theme === "night" ? 0xd4a056 : 0x9b6d32,
+        roughness: 0.35,
+        metalness: 0.65,
+      });
+      const rulerHeight = 2.0 * (studioOptions.scaleFactor || 1);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, rulerHeight, 10), brassMat);
+      pole.position.set(-1.28, rulerHeight * 0.5, 0);
+      rg.add(pole);
+
+      for (let i = 0; i <= 4; i++) {
+        const tick = new THREE.Mesh(new THREE.BoxGeometry(i === 0 || i === 4 ? 0.16 : 0.09, 0.015, 0.015), brassMat);
+        tick.position.set(-1.21, (rulerHeight * i) / 4, 0);
+        rg.add(tick);
+      }
+
+      // Proportional 20mm D20 die silhouette next to miniature
+      const d20Radius = Math.max(0.16, Math.min(0.42, (20 / Math.max(targetScaleMm, 20)) * 0.44));
+      const d20Geom = new THREE.IcosahedronGeometry(d20Radius, 0);
+      const d20Mat = new THREE.MeshStandardMaterial({
+        color: theme === "night" ? 0xd4a056 : 0x9b6d32,
+        roughness: 0.35,
+        metalness: 0.4,
+        transparent: true,
+        opacity: 0.32,
+      });
+      const d20 = new THREE.Mesh(d20Geom, d20Mat);
+      d20.position.set(1.18, d20Radius * 0.92, 0.18);
+      rg.add(d20);
+
+      const d20Wire = new THREE.LineSegments(
+        new THREE.EdgesGeometry(d20Geom),
+        new THREE.LineBasicMaterial({ color: theme === "night" ? 0xf0c27b : 0x7c5321, transparent: true, opacity: 0.72 })
+      );
+      d20Wire.position.copy(d20.position);
+      rg.add(d20Wire);
+
+      studioGroup.add(rg);
+      rulerGroupRef.current = rg;
+    }
+
+    rotState.current.needsDraw = true;
+  }, [
+    theme,
+    targetScaleMm,
+    studioOptions?.showGrid,
+    studioOptions?.baseShape,
+    studioOptions?.baseDiameterMm,
+    studioOptions?.offsetX,
+    studioOptions?.offsetZ,
+    studioOptions?.wireframe,
+    studioOptions?.showRuler,
+    studioOptions?.scaleFactor,
+  ]);
+
+  // Apply Camera Presets (Front / Side / Top / Default Reset)
+  useEffect(() => {
+    if (!studioOptions) return;
+    const st = rotState.current;
+    if (studioOptions.cameraPreset === "front") {
+      st.yaw = 0;
+      st.targetTiltX = 0;
+      st.tiltX = 0;
+    } else if (studioOptions.cameraPreset === "side") {
+      st.yaw = Math.PI / 2;
+      st.targetTiltX = 0;
+      st.tiltX = 0;
+    } else if (studioOptions.cameraPreset === "top") {
+      st.yaw = 0;
+      st.targetTiltX = 0.52;
+      st.tiltX = 0.52;
+    } else {
+      st.yaw = 0.22;
+      st.targetTiltX = 0;
+      st.tiltX = 0;
+    }
+    st.needsDraw = true;
+  }, [studioOptions?.cameraPreset, studioOptions?.cameraPresetSeq]);
 
   // Synchronously update studio / warm candlelight palette + directional vector so view transitions capture fresh canvases
   useLayoutEffect(() => {
@@ -474,7 +725,7 @@ export const StlViewer: React.FC<StlViewerProps> = ({
       }
     }
 
-    if (meshRef.current) {
+    if (meshRef.current && !studioOptions) {
       const mMat = meshRef.current.material as THREE.MeshStandardMaterial;
       mMat.color.setHex(theme === "night" ? 0xc2bcb3 : 0xbcb7ae);
       mMat.roughness = theme === "night" ? 0.46 : 0.48;
@@ -512,9 +763,9 @@ export const StlViewer: React.FC<StlViewerProps> = ({
         st.needsDraw = true;
       }
 
-      if (!st.dragging && Math.abs(st.tiltX) > 0.001) {
-        st.tiltX *= 0.84;
-        if (Math.abs(st.tiltX) <= 0.001) st.tiltX = 0;
+      if (!st.dragging && Math.abs(st.tiltX - st.targetTiltX) > 0.001) {
+        st.tiltX += (st.targetTiltX - st.tiltX) * 0.16;
+        if (Math.abs(st.tiltX - st.targetTiltX) <= 0.001) st.tiltX = st.targetTiltX;
         st.needsDraw = true;
       }
 
