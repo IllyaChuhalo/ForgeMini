@@ -132,6 +132,9 @@ interface AppContextValue {
   setCartQty: (id: string, qty: number) => void;
   removeFromCart: (id: string) => void;
   clearCart: () => void;
+  demoModalOpen: boolean;
+  openDemoModal: () => void;
+  closeDemoModal: () => void;
 }
 
 const DEFAULT_FORGE: SelectedForgeConfig = {
@@ -178,6 +181,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
   const [miniatures, setMiniatures] = useState<Miniature[]>([]);
   const [forge, setForge] = useState<SelectedForgeConfig>(DEFAULT_FORGE);
+  const [demoModalOpen, setDemoModalOpen] = useState<boolean>(() => {
+    try {
+      return sessionStorage.getItem("fg_demo_notice_seen") !== "1";
+    } catch {
+      return true;
+    }
+  });
+
+  const openDemoModal = useCallback(() => setDemoModalOpen(true), []);
+  const closeDemoModal = useCallback(() => {
+    try {
+      sessionStorage.setItem("fg_demo_notice_seen", "1");
+    } catch {
+      /* ignore */
+    }
+    setDemoModalOpen(false);
+  }, []);
 
   const [authToken, setAuthToken] = useState<string | null>(() => {
     try {
@@ -480,6 +500,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setCartQty,
         removeFromCart,
         clearCart,
+        demoModalOpen,
+        openDemoModal,
+        closeDemoModal,
       }}
     >
       {children}

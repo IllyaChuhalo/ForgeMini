@@ -4,7 +4,7 @@ import { TEXT } from "../i18n/translations";
 import { LanguageSegControl, ThemeSegControl } from "./SiteSettingsControls";
 
 export const Header: React.FC = () => {
-  const { lang, page, setPage, user, cartCount } = useApp();
+  const { lang, page, setPage, user, cartCount, openDemoModal } = useApp();
   const t = TEXT[lang];
 
   const settingsRef = useRef<HTMLDivElement>(null);
@@ -127,10 +127,21 @@ export const Header: React.FC = () => {
   return (
     <header className="site-header">
       <div className="container topbar">
-        <button type="button" className="brand" onClick={() => navigateTo("home")}>
-          <img src="/assets/logo_anvil.png" alt="ForgeMini" />
-          <span className="brand-word serif">ForgeMini</span>
-        </button>
+        <div className="brand-group">
+          <button type="button" className="brand" onClick={() => navigateTo("home")}>
+            <img src="/assets/logo_anvil.png" alt="ForgeMini" />
+            <span className="brand-word serif">ForgeMini</span>
+          </button>
+          <button
+            type="button"
+            className="demo-header-pill"
+            onClick={openDemoModal}
+            title={lang === "uk" ? "Інформація про демо-режим" : "Demo mode info"}
+          >
+            <span className="demo-header-dot" aria-hidden="true" />
+            <span>{lang === "uk" ? "Демо" : "Demo"}</span>
+          </button>
+        </div>
 
         {/* Desktop inline primary navigation */}
         <nav className="desktop-nav" aria-label="Primary">

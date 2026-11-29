@@ -1,37 +1,19 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect } from "react";
 import { useApp } from "../context/AppContext";
 
-const SESSION_KEY = "fg_demo_notice_seen";
-
 export const TestSiteModal: React.FC = () => {
-  const { lang } = useApp();
-  const [open, setOpen] = useState(() => {
-    try {
-      return sessionStorage.getItem(SESSION_KEY) !== "1";
-    } catch {
-      return true;
-    }
-  });
-
-  const dismiss = () => {
-    try {
-      sessionStorage.setItem(SESSION_KEY, "1");
-    } catch {
-      /* ignore */
-    }
-    setOpen(false);
-  };
+  const { lang, demoModalOpen, closeDemoModal } = useApp();
 
   useEffect(() => {
-    if (!open) return;
+    if (!demoModalOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") dismiss();
+      if (e.key === "Escape") closeDemoModal();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
+  }, [demoModalOpen, closeDemoModal]);
 
-  if (!open) return null;
+  if (!demoModalOpen) return null;
 
   const isUk = lang === "uk";
 
@@ -42,7 +24,7 @@ export const TestSiteModal: React.FC = () => {
       aria-modal="true"
       aria-labelledby="demo-modal-title"
       onClick={(e) => {
-        if (e.target === e.currentTarget) dismiss();
+        if (e.target === e.currentTarget) closeDemoModal();
       }}
     >
       <div className="demo-modal-card">
@@ -65,7 +47,7 @@ export const TestSiteModal: React.FC = () => {
             : "This site is currently an interactive 3D showcase and does not operate as a live store. Checkout and orders are for demonstration only — real printing and shipping are not active."}
         </p>
 
-        <button type="button" className="btn-primary demo-modal-btn" onClick={dismiss} autoFocus>
+        <button type="button" className="btn-primary demo-modal-btn" onClick={closeDemoModal} autoFocus>
           {isUk ? "Зрозуміло, перейти в майстерню" : "Got it, enter workshop"}
         </button>
       </div>
