@@ -77,6 +77,106 @@ function SlidingFilterTabs<T extends string | number>({
   );
 }
 
+interface CatalogQtyStepperProps {
+  quantity: number;
+  label: string;
+  onStep: (delta: number) => void;
+  onCommit: (qty: number) => void;
+}
+
+const CatalogQtyStepper: React.FC<CatalogQtyStepperProps> = ({ quantity, label, onStep, onCommit }) => {
+  const [draft, setDraft] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const isEditing = draft !== null;
+  const displayValue = isEditing ? draft : String(quantity);
+
+  const commitDraft = () => {
+    if (draft === null) return;
+    const trimmed = draft.trim();
+    setDraft(null);
+    if (trimmed === "" || trimmed === "0") {
+      onCommit(0);
+      return;
+    }
+    const parsed = parseInt(trimmed, 10);
+    if (Number.isNaN(parsed) || parsed <= 0) {
+      onCommit(0);
+    } else {
+      onCommit(Math.min(99, parsed));
+    }
+  };
+
+  return (
+    <div className="catalog-qty-stepper" aria-label={label}>
+      <button
+        type="button"
+        className="catalog-qty-btn"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => {
+          setDraft(null);
+          onStep(-1);
+        }}
+        aria-label="Decrease quantity"
+      >
+        −
+      </button>
+      <input
+        ref={inputRef}
+        type="text"
+        inputMode="numeric"
+        pattern="[0-9]*"
+        className="catalog-qty-input"
+        value={displayValue}
+        aria-label="Quantity"
+        onFocus={(e) => {
+          setDraft(String(quantity));
+          e.currentTarget.select();
+        }}
+        onChange={(e) => {
+          const digits = e.target.value.replace(/[^0-9]/g, "").slice(0, 2);
+          setDraft(digits);
+        }}
+        onBlur={commitDraft}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            inputRef.current?.blur();
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            setDraft(null);
+            inputRef.current?.blur();
+          }
+        }}
+      />
+      {isEditing ? (
+        <button
+          type="button"
+          className="catalog-qty-btn catalog-qty-confirm"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            commitDraft();
+            inputRef.current?.blur();
+          }}
+          aria-label="Confirm quantity"
+          title="OK"
+        >
+          ✓
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="catalog-qty-btn"
+          onClick={() => onStep(1)}
+          aria-label="Increase quantity"
+        >
+          +
+        </button>
+      )}
+    </div>
+  );
+};
+
 export const CatalogPage: React.FC = () => {
   const { lang, theme, miniatures, cart, selectMiniatureFor, addMiniatureToCart, updateCartQty, setCartQty } = useApp();
   const t = TEXT[lang].catalog;
@@ -245,38 +345,12 @@ export const CatalogPage: React.FC = () => {
                     </button>
 
                     {cartEntry ? (
-                      <div className="catalog-qty-stepper" aria-label={t.addToCart}>
-                        <button
-                          type="button"
-                          className="catalog-qty-btn"
-                          onClick={() => updateCartQty(cartEntry.id, -1)}
-                          aria-label="Decrease quantity"
-                        >
-                          −
-                        </button>
-                        <input
-                          type="number"
-                          inputMode="numeric"
-                          min={0}
-                          max={99}
-                          className="catalog-qty-input"
-                          value={cartEntry.quantity}
-                          aria-label="Quantity"
-                          onChange={(e) => {
-                            const val = parseInt(e.target.value, 10);
-                            if (Number.isNaN(val)) return;
-                            setCartQty(cartEntry.id, val);
-                          }}
-                        />
-                        <button
-                          type="button"
-                          className="catalog-qty-btn"
-                          onClick={() => updateCartQty(cartEntry.id, 1)}
-                          aria-label="Increase quantity"
-                        >
-                          +
-                        </button>
-                      </div>
+                      <CatalogQtyStepper
+                        quantity={cartEntry.quantity}
+                        label={t.addToCart}
+                        onStep={(delta) => updateCartQty(cartEntry.id, delta)}
+                        onCommit={(qty) => setCartQty(cartEntry.id, qty)}
+                      />
                     ) : (
                       <button
                         type="button"

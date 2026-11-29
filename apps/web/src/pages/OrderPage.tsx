@@ -17,6 +17,7 @@ export const OrderPage: React.FC = () => {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cod");
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<{ id: number; emailSent: boolean; itemsCount: number; totalUah: number; totalUsd: number } | null>(null);
 
@@ -151,9 +152,32 @@ export const OrderPage: React.FC = () => {
       ) : (
         <div className="cart-layout">
           <section style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            <div className="sec-head" style={{ marginBottom: 4 }}>
-              <span>{t.itemsCount}</span>
-              <strong>{totals.qty}</strong>
+            <div className="sec-head" style={{ marginBottom: 4, alignItems: "center" }}>
+              <span>
+                {t.itemsCount}: <strong>{totals.qty}</strong>
+              </span>
+              <button
+                type="button"
+                className={`pill-btn ${confirmClear ? "active" : ""}`}
+                style={{ padding: "5px 12px", fontSize: 12.5 }}
+                onClick={() => {
+                  if (!confirmClear) {
+                    setConfirmClear(true);
+                    window.setTimeout(() => setConfirmClear(false), 3500);
+                  } else {
+                    setConfirmClear(false);
+                    clearCart();
+                  }
+                }}
+              >
+                {confirmClear
+                  ? lang === "uk"
+                    ? "Точно очистити?"
+                    : "Confirm clear?"
+                  : lang === "uk"
+                  ? "Очистити кошик"
+                  : "Clear cart"}
+              </button>
             </div>
 
             {cart.map((item) => (

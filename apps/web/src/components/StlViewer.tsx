@@ -232,13 +232,17 @@ export const StlViewer: React.FC<StlViewerProps> = ({
     flicker: Boolean(lightConfig?.flicker),
   });
 
-  // Pure 2-axis physics:
-  // horizontal drag -> Y turntable spin (360deg persistent)
-  // vertical drag -> screen-space X pitch (clamped +-30deg, springs back to targetTiltX on release)
+  // Pure 2-axis physics + touchscreen pinch-zoom, inertia & double-tap reset in Anvil Studio
   const rotState = useRef({
     yaw: 0.2,
     tiltX: 0,
     targetTiltX: 0,
+    velYaw: 0,
+    velTiltX: 0,
+    zoom: 1,
+    baseCamZ: 4.35,
+    baseCamY: 1.5,
+    pivotY: 0.92,
     dragging: false,
     touchPending: false,
     pointerId: -1,
@@ -246,8 +250,11 @@ export const StlViewer: React.FC<StlViewerProps> = ({
     startY: 0,
     lastX: 0,
     lastY: 0,
+    pinchDist: 0,
+    lastTapMs: 0,
     needsDraw: true,
   });
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
 
   const renderNow = useCallback(() => {
     const wrap = wrapRef.current;
@@ -274,6 +281,11 @@ export const StlViewer: React.FC<StlViewerProps> = ({
     tiltGroup.rotation.x = st.tiltX;
     tiltGroup.rotation.z = 0;
     spinGroup.rotation.y = st.yaw;
+    if (studioOptions) {
+      camera.position.z = st.baseCamZ / st.zoom;
+      camera.position.y = st.baseCamY / Math.pow(st.zoom, 0.35);
+      camera.lookAt(0, st.pivotY - 0.22, 0);
+    }
 
     const renderer = getSharedRenderer(w, h);
     renderer.render(scene, camera);
@@ -411,7 +423,12 @@ export const StlViewer: React.FC<StlViewerProps> = ({
         studioGroupRef.current.position.set(0, -pivotY, 0);
       }
       if (studioOptions) {
-        cameraRef.current.position.set(0, Math.max(1.25, pivotY + 0.98), 4.95);
+        const camY = Math.max(1.25, pivotY + 0.98);
+        const camZ = 4.95;
+        rotState.current.baseCamY = camY;
+        rotState.current.baseCamZ = camZ;
+        rotState.current.pivotY = pivotY;
+        cameraRef.current.position.set(0, camY / Math.pow(rotState.current.zoom, 0.35), camZ / rotState.current.zoom);
         cameraRef.current.lookAt(0, pivotY - 0.22, 0);
       } else {
         cameraRef.current.position.set(0, Math.max(0.85, pivotY + 0.52), 4.3);
@@ -586,55 +603,68 @@ export const StlViewer: React.FC<StlViewerProps> = ({
       baseMeshRef.current = baseMesh;
     }
 
-    // 3) 3D Height Scale Ruler + 20mm D20 Silhouette
+    // 3) True-scale 1×1×1 cm (10 mm) calibration cube next to the miniature
     if (rulerGroupRef.current) {
       studioGroup.remove(rulerGroupRef.current);
       rulerGroupRef.current.traverse((obj) => {
         if ((obj as THREE.Mesh).geometry) (obj as THREE.Mesh).geometry.dispose();
         const m = (obj as THREE.Mesh).material;
-        if (Array.isArray(m)) m.forEach((mm) => mm.dispose());
-        else if (m) m.dispose();
+        const disposeMat = (mat: THREE.Material) => {
+          const std = mat as THREE.MeshStandardMaterial;
+          if (std.map) std.map.dispose();
+          mat.dispose();
+        };
+        if (Array.isArray(m)) m.forEach(disposeMat);
+        else if (m) disposeMat(m);
       });
       rulerGroupRef.current = null;
     }
     if (studioOptions?.showRuler) {
       const rg = new THREE.Group();
-      const brassMat = new THREE.MeshStandardMaterial({
-        color: theme === "night" ? 0xd4a056 : 0x9b6d32,
-        roughness: 0.35,
-        metalness: 0.65,
+      // Exact 10 mm (1 cm) side length relative to targetScaleMm (model normalized to ~2.0 units)
+      const cubeSize = Math.max(0.22, Math.min(0.82, (10 / Math.max(targetScaleMm, 10)) * 2.0));
+
+      const texCanvas = document.createElement("canvas");
+      texCanvas.width = 256;
+      texCanvas.height = 256;
+      const ctx = texCanvas.getContext("2d")!;
+      ctx.fillStyle = theme === "night" ? "#2d323d" : "#dcd6ca";
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = theme === "night" ? "#c99d5b" : "#9a703a";
+      ctx.lineWidth = 10;
+      ctx.strokeRect(8, 8, 240, 240);
+      ctx.fillStyle = theme === "night" ? "#f4ece0" : "#241f1a";
+      ctx.font = "700 62px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("1 cm", 128, 114);
+      ctx.fillStyle = theme === "night" ? "#c99d5b" : "#8a6230";
+      ctx.font = "600 30px system-ui, -apple-system, sans-serif";
+      ctx.fillText("10 mm", 128, 168);
+
+      const cubeTex = new THREE.CanvasTexture(texCanvas);
+      cubeTex.colorSpace = THREE.SRGBColorSpace;
+
+      const cubeGeom = new THREE.BoxGeometry(cubeSize, cubeSize, cubeSize);
+      const cubeMat = new THREE.MeshStandardMaterial({
+        map: cubeTex,
+        roughness: 0.48,
+        metalness: 0.12,
       });
-      const rulerHeight = 2.0 * (studioOptions.scaleFactor || 1);
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, rulerHeight, 10), brassMat);
-      pole.position.set(-1.28, rulerHeight * 0.5, 0);
-      rg.add(pole);
+      const cube = new THREE.Mesh(cubeGeom, cubeMat);
+      cube.position.set(1.12, cubeSize * 0.5, 0.25);
+      rg.add(cube);
 
-      for (let i = 0; i <= 4; i++) {
-        const tick = new THREE.Mesh(new THREE.BoxGeometry(i === 0 || i === 4 ? 0.16 : 0.09, 0.015, 0.015), brassMat);
-        tick.position.set(-1.21, (rulerHeight * i) / 4, 0);
-        rg.add(tick);
-      }
-
-      // Proportional 20mm D20 die silhouette next to miniature
-      const d20Radius = Math.max(0.16, Math.min(0.42, (20 / Math.max(targetScaleMm, 20)) * 0.44));
-      const d20Geom = new THREE.IcosahedronGeometry(d20Radius, 0);
-      const d20Mat = new THREE.MeshStandardMaterial({
-        color: theme === "night" ? 0xd4a056 : 0x9b6d32,
-        roughness: 0.35,
-        metalness: 0.4,
-        transparent: true,
-        opacity: 0.32,
-      });
-      const d20 = new THREE.Mesh(d20Geom, d20Mat);
-      d20.position.set(1.18, d20Radius * 0.92, 0.18);
-      rg.add(d20);
-
-      const d20Wire = new THREE.LineSegments(
-        new THREE.EdgesGeometry(d20Geom),
-        new THREE.LineBasicMaterial({ color: theme === "night" ? 0xf0c27b : 0x7c5321, transparent: true, opacity: 0.72 })
+      const cubeWire = new THREE.LineSegments(
+        new THREE.EdgesGeometry(cubeGeom),
+        new THREE.LineBasicMaterial({
+          color: theme === "night" ? 0xd9ae6c : 0x8a6230,
+          transparent: true,
+          opacity: 0.85,
+        })
       );
-      d20Wire.position.copy(d20.position);
-      rg.add(d20Wire);
+      cubeWire.position.copy(cube.position);
+      rg.add(cubeWire);
 
       studioGroup.add(rg);
       rulerGroupRef.current = rg;
@@ -658,6 +688,8 @@ export const StlViewer: React.FC<StlViewerProps> = ({
   useEffect(() => {
     if (!studioOptions) return;
     const st = rotState.current;
+    st.velYaw = 0;
+    st.velTiltX = 0;
     if (studioOptions.cameraPreset === "front") {
       st.yaw = 0;
       st.targetTiltX = 0;
@@ -674,9 +706,25 @@ export const StlViewer: React.FC<StlViewerProps> = ({
       st.yaw = 0.22;
       st.targetTiltX = 0;
       st.tiltX = 0;
+      st.zoom = 1;
     }
     st.needsDraw = true;
   }, [studioOptions?.cameraPreset, studioOptions?.cameraPresetSeq]);
+
+  // Desktop mouse wheel zoom inside Anvil Studio
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || !studioOptions) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const st = rotState.current;
+      const factor = e.deltaY < 0 ? 1.08 : 0.92;
+      st.zoom = Math.max(0.65, Math.min(1.85, st.zoom * factor));
+      st.needsDraw = true;
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [Boolean(studioOptions)]);
 
   // Synchronously update studio / warm candlelight palette + directional vector so view transitions capture fresh canvases
   useLayoutEffect(() => {
@@ -764,6 +812,19 @@ export const StlViewer: React.FC<StlViewerProps> = ({
         st.needsDraw = true;
       }
 
+      if (!st.dragging && (Math.abs(st.velYaw) > 0.0005 || Math.abs(st.velTiltX) > 0.0005)) {
+        st.yaw += st.velYaw;
+        if (studioOptions) {
+          st.tiltX += st.velTiltX;
+          st.targetTiltX = st.tiltX;
+        }
+        st.velYaw *= 0.88;
+        st.velTiltX *= 0.88;
+        if (Math.abs(st.velYaw) <= 0.0005) st.velYaw = 0;
+        if (Math.abs(st.velTiltX) <= 0.0005) st.velTiltX = 0;
+        st.needsDraw = true;
+      }
+
       if (!st.dragging && Math.abs(st.tiltX - st.targetTiltX) > 0.001) {
         st.tiltX += (st.targetTiltX - st.tiltX) * 0.16;
         if (Math.abs(st.tiltX - st.targetTiltX) <= 0.001) st.tiltX = st.targetTiltX;
@@ -812,6 +873,48 @@ export const StlViewer: React.FC<StlViewerProps> = ({
 
   const handlePointerDown = (e: React.PointerEvent) => {
     const st = rotState.current;
+    const pts = activePointersRef.current;
+
+    if (studioOptions) {
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try {
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      } catch {
+        /* ignore */
+      }
+      st.velYaw = 0;
+      st.velTiltX = 0;
+
+      if (pts.size === 2) {
+        const [a, b] = Array.from(pts.values());
+        st.pinchDist = Math.hypot(b.x - a.x, b.y - a.y);
+        st.dragging = false;
+        return;
+      }
+
+      if (pts.size === 1) {
+        const now = performance.now();
+        if (now - st.lastTapMs < 290 && Math.hypot(e.clientX - st.startX, e.clientY - st.startY) < 28) {
+          // Double-tap resets camera cleanly
+          st.yaw = 0.22;
+          st.tiltX = 0;
+          st.targetTiltX = 0;
+          st.zoom = 1;
+          st.lastTapMs = 0;
+          st.needsDraw = true;
+          return;
+        }
+        st.lastTapMs = now;
+        st.pointerId = e.pointerId;
+        st.startX = e.clientX;
+        st.startY = e.clientY;
+        st.lastX = e.clientX;
+        st.lastY = e.clientY;
+        st.dragging = true;
+      }
+      return;
+    }
+
     st.pointerId = e.pointerId;
     st.startX = e.clientX;
     st.startY = e.clientY;
@@ -832,6 +935,41 @@ export const StlViewer: React.FC<StlViewerProps> = ({
 
   const handlePointerMove = (e: React.PointerEvent) => {
     const st = rotState.current;
+    const pts = activePointersRef.current;
+
+    if (studioOptions) {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (pts.size === 2) {
+        const [a, b] = Array.from(pts.values());
+        const dist = Math.hypot(b.x - a.x, b.y - a.y);
+        if (st.pinchDist > 8 && dist > 8) {
+          const ratio = dist / st.pinchDist;
+          st.zoom = Math.max(0.65, Math.min(1.85, st.zoom * ratio));
+          st.needsDraw = true;
+        }
+        st.pinchDist = dist;
+        return;
+      }
+
+      if (!st.dragging || e.pointerId !== st.pointerId) return;
+      const dx = e.clientX - st.lastX;
+      const dy = e.clientY - st.lastY;
+      st.lastX = e.clientX;
+      st.lastY = e.clientY;
+
+      const dYaw = dx * (e.pointerType === "touch" ? 0.013 : 0.012);
+      const dTilt = dy * (e.pointerType === "touch" ? 0.011 : 0.01);
+      st.yaw += dYaw;
+      st.tiltX += dTilt;
+      st.targetTiltX = st.tiltX;
+      st.velYaw = dYaw * 0.72;
+      st.velTiltX = dTilt * 0.65;
+      st.needsDraw = true;
+      return;
+    }
+
     if (st.touchPending) {
       const totalDx = e.clientX - st.startX;
       const totalDy = e.clientY - st.startY;
@@ -860,11 +998,6 @@ export const StlViewer: React.FC<StlViewerProps> = ({
 
     if (allowPageScroll && e.pointerType === "touch") {
       st.yaw += dx * 0.014;
-    } else if (studioOptions) {
-      // Free full 360° vertical & horizontal inspection in Anvil Studio (persists on release)
-      st.yaw += dx * 0.012;
-      st.tiltX += dy * 0.01;
-      st.targetTiltX = st.tiltX;
     } else {
       st.yaw += dx * 0.012;
       st.tiltX = Math.max(-MAX_TILT, Math.min(MAX_TILT, st.tiltX + dy * 0.008));
@@ -872,8 +1005,23 @@ export const StlViewer: React.FC<StlViewerProps> = ({
     st.needsDraw = true;
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (e: React.PointerEvent) => {
     const st = rotState.current;
+    const pts = activePointersRef.current;
+    pts.delete(e.pointerId);
+
+    if (studioOptions && pts.size === 1) {
+      // One finger remains after pinch -> resume smooth single-finger orbit without jump
+      const [remId, pos] = Array.from(pts.entries())[0];
+      st.pointerId = remId;
+      st.lastX = pos.x;
+      st.lastY = pos.y;
+      st.pinchDist = 0;
+      st.dragging = true;
+      return;
+    }
+
+    st.pinchDist = 0;
     st.dragging = false;
     st.touchPending = false;
     st.needsDraw = true;

@@ -4,13 +4,13 @@
   --surface: #FAF7F2;
   --text: #242321;
   --muted: #6C665E;
-  --accent: #AF634B;
-  --accent-hover: #99533D;
+  --accent: #9A703A;
+  --accent-hover: #845E2E;
   --accent-text: #FAF7F2;
-  --brass: #8C6F47;
+  --brass: #9A703A;
   --hairline: rgba(36, 35, 33, 0.13);
   --pill-bg: rgba(36, 35, 33, 0.055);
-  --pill-active-bg: rgba(175, 99, 75, 0.14);
+  --pill-active-bg: rgba(154, 112, 58, 0.14);
   --seg-track: #E7E0D1;
   --seg-active-bg: #2D2C2A;
   --seg-active-text: #FAF7F2;
@@ -41,13 +41,13 @@ body.night {
   --surface: #20242D;
   --text: #EFE9DD;
   --muted: #9E978B;
-  --accent: #B86B52;
-  --accent-hover: #C87B62;
-  --accent-text: #FAF7F2;
-  --brass: #C6A876;
+  --accent: #C99D5B;
+  --accent-hover: #D9AE6C;
+  --accent-text: #181B22;
+  --brass: #C99D5B;
   --hairline: rgba(239, 233, 221, 0.13);
   --pill-bg: rgba(239, 233, 221, 0.07);
-  --pill-active-bg: rgba(184, 107, 82, 0.22);
+  --pill-active-bg: rgba(201, 157, 91, 0.18);
   --seg-track: #252A34;
   --seg-active-bg: #C6A876;
   --seg-active-text: #181B22;
@@ -1515,6 +1515,11 @@ body.night .workshop-candle {
   color: var(--brass);
 }
 
+.catalog-qty-confirm {
+  color: var(--brass);
+  background: color-mix(in srgb, var(--brass) 16%, transparent);
+}
+
 .catalog-qty-input {
   width: 30px;
   height: 100%;
@@ -2175,10 +2180,29 @@ body.night .workshop-candle {
   .mini-card-actions {
     width: 100%;
     flex-direction: column;
-    gap: 6px;
+    gap: 7px;
   }
-  .mini-card-actions button {
+  .mini-card-actions > .btn-primary {
     width: 100%;
+    padding: 8px 10px !important;
+    font-size: 13px !important;
+  }
+  .mini-card-actions > .catalog-cart-btn {
+    width: 100%;
+    height: 36px;
+  }
+  .mini-card-actions > .catalog-qty-stepper {
+    width: 100%;
+    height: 36px;
+  }
+  .mini-card-actions .catalog-qty-btn {
+    flex: 0 0 40px;
+    width: 40px;
+  }
+  .mini-card-actions .catalog-qty-input {
+    flex: 1;
+    min-width: 0;
+    width: auto;
   }
 }
 
@@ -2260,6 +2284,13 @@ body.night .workshop-candle {
   border: 1px solid var(--hairline);
   background: #eae5da;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.09);
+}
+
+.anvil-stage-viewport {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
 }
 
 html.night .anvil-stage-card,
@@ -2732,9 +2763,78 @@ body.night .anvil-viewport-toolbar {
 @media (max-width: 960px) {
   .anvil-studio-grid {
     grid-template-columns: 1fr;
+    gap: 14px;
   }
   .anvil-stage-card {
-    height: 420px;
+    height: auto;
+    display: flex;
+    flex-direction: column;
+    background: var(--surface);
+  }
+  .anvil-hud-top {
+    position: static;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--hairline);
+    background: color-mix(in srgb, var(--bg) 52%, var(--surface));
+    align-items: center;
+    pointer-events: auto;
+  }
+  .anvil-hud-title {
+    padding: 0;
+    border: none;
+    background: transparent !important;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    min-width: 0;
+    flex: 1;
+  }
+  .anvil-hud-title strong {
+    font-size: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .anvil-hud-meta {
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .anvil-icon-btn {
+    width: 34px;
+    height: 34px;
+    background: var(--surface) !important;
+    border-color: var(--hairline) !important;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .anvil-stage-viewport {
+    height: 340px;
+  }
+  .anvil-stage-backdrop {
+    object-position: center 68%;
+  }
+  .anvil-viewport-toolbar {
+    position: static;
+    transform: none;
+    left: auto;
+    bottom: auto;
+    width: 100%;
+    max-width: 100%;
+    border-radius: 0;
+    border: none;
+    border-top: 1px solid var(--hairline);
+    background: color-mix(in srgb, var(--bg) 52%, var(--surface)) !important;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none !important;
+    padding: 6px 8px;
+    justify-content: space-between;
+    gap: 2px;
+  }
+  .anvil-tool-btn {
+    flex: 1 1 0;
+    height: 36px;
   }
   .anvil-inspector {
     max-height: none;
@@ -2745,11 +2845,11 @@ body.night .anvil-viewport-toolbar {
 }
 
 @media (max-width: 520px) {
-  .anvil-stage-card {
-    height: 360px;
+  .anvil-studio-page {
+    padding-top: 12px;
+    padding-bottom: 36px;
   }
-  .anvil-viewport-toolbar {
-    max-width: calc(100% - 16px);
-    overflow-x: auto;
+  .anvil-stage-viewport {
+    height: 310px;
   }
 }

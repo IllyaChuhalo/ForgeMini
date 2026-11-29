@@ -282,15 +282,7 @@ export const AnvilPage: React.FC = () => {
       <div className="anvil-studio-grid">
         {/* Left: 2.5D Anvil Workbench Stage + Interactive 3D Canvas */}
         <section className="anvil-stage-card">
-          <img
-            src="/assets/anvil_stage.jpg"
-            alt=""
-            aria-hidden="true"
-            className="anvil-stage-backdrop"
-          />
-          <div className="anvil-stage-vignette" aria-hidden="true" />
-
-          {/* Top-left compact model HUD */}
+          {/* Top compact model HUD (floats on desktop, clean top header bar on mobile) */}
           <div className="anvil-hud-top">
             <div className="anvil-hud-title">
               <strong className="serif">{title}</strong>
@@ -340,21 +332,30 @@ export const AnvilPage: React.FC = () => {
             </div>
           </div>
 
-          {/* 3D Miniature + Perspective Grid + Base + Ruler */}
-          <div className="anvil-canvas-layer">
-            <StlViewer
-              stlUrl={forge.customStlBuffer ? undefined : forge.stlUrl}
-              customBuffer={forge.customStlBuffer}
-              frontYawDeg={forge.frontYawDeg}
-              theme={theme}
-              autoSpin={autoSpin}
-              targetScaleMm={forge.scaleMm}
-              studioOptions={studioOptions}
-              onMetrics={setMetrics}
+          {/* Unobstructed 2.5D Anvil + 3D Miniature Viewport */}
+          <div className="anvil-stage-viewport">
+            <img
+              src="/assets/anvil_stage.jpg"
+              alt=""
+              aria-hidden="true"
+              className="anvil-stage-backdrop"
             />
+            <div className="anvil-stage-vignette" aria-hidden="true" />
+            <div className="anvil-canvas-layer">
+              <StlViewer
+                stlUrl={forge.customStlBuffer ? undefined : forge.stlUrl}
+                customBuffer={forge.customStlBuffer}
+                frontYawDeg={forge.frontYawDeg}
+                theme={theme}
+                autoSpin={autoSpin}
+                targetScaleMm={forge.scaleMm}
+                studioOptions={studioOptions}
+                onMetrics={setMetrics}
+              />
+            </div>
           </div>
 
-          {/* Floating bottom-center icon-only Camera & Viewport Toolbar */}
+          {/* Icon-only Camera & Viewport Toolbar (floating pill on desktop, clean dock bar on mobile) */}
           <div className="anvil-viewport-toolbar" role="toolbar" aria-label="Viewport tools">
             <button
               type="button"
@@ -410,13 +411,13 @@ export const AnvilPage: React.FC = () => {
             <button
               type="button"
               className={`anvil-tool-btn ${showRuler ? "active" : ""}`}
-              title={lang === "uk" ? "Лінійка та D20" : "Scale ruler & D20"}
-              aria-label="Toggle ruler"
+              title={lang === "uk" ? "Калібрувальний куб 1×1×1 см" : "1×1×1 cm reference cube"}
+              aria-label="Toggle 1cm cube"
               onClick={() => setShowRuler((v) => !v)}
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round">
-                <path d="M6 3v18M6 6h4M6 10h2.5M6 14h4M6 18h2.5" />
-                <polygon points="16.5 9 21 12 19.5 17 13.5 17 12 12 16.5 9" />
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3z" />
+                <path d="M12 12 4 7.5M12 12l8-4.5M12 12v9" />
               </svg>
             </button>
             <button
