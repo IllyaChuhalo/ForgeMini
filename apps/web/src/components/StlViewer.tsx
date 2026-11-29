@@ -32,6 +32,7 @@ export interface ProceduralLightConfig {
 
 export type StudioMaterialMode = "grey_8k" | "abs_like" | "bronze";
 export type CameraPreset = "default" | "front" | "side" | "top";
+export type StudioDragMode = "orbit" | "move";
 
 export interface AnvilStudioOptions {
   showGrid: boolean;
@@ -44,8 +45,13 @@ export interface AnvilStudioOptions {
   yawOffsetDeg: number;
   offsetX: number;
   offsetZ: number;
+  cubeX: number;
+  cubeZ: number;
+  dragMode: StudioDragMode;
   cameraPreset: CameraPreset;
   cameraPresetSeq: number;
+  onMoveMiniature?: (x: number, z: number) => void;
+  onMoveCube?: (x: number, z: number) => void;
 }
 
 interface StlViewerProps {
@@ -77,6 +83,59 @@ let sharedShadowTex: THREE.CanvasTexture | null = null;
 const stlLoader = new STLLoader();
 const resolvedModelCache = new Map<string, CachedNormalizedModel>();
 const pendingModelCache = new Map<string, Promise<CachedNormalizedModel>>();
+const snapshotCache = new Map<string, string>();
+let snapshotQueue: Promise<void> = Promise.resolve();
+
+/** Renders a static 2D preview snapshot once using the shared WebGLRenderer (cached in memory). */
+export function renderStlSnapshot(stlUrl: string, frontYawDeg = 0, theme: Theme = "night"): Promise<string> {
+  const key = `${stlUrl}|${frontYawDeg}|${theme}`;
+  const hit = snapshotCache.get(key);
+  if (hit) return Promise.resolve(hit);
+
+  return new Promise((resolve, reject) => {
+    snapshotQueue = snapshotQueue
+      .then(async () => {
+        const cachedAgain = snapshotCache.get(key);
+        if (cachedAgain) {
+          resolve(cachedAgain);
+          return;
+        }
+        const model = await loadModelFromUrl(stlUrl);
+        const size = 168;
+        const renderer = getSharedRenderer(size, size);
+
+        const scene = new THREE.Scene();
+        const pivotY = Math.max(0.35, model.normHeight * 0.5);
+        const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 50);
+        camera.position.set(0, Math.max(0.85, pivotY + 0.45), 4.15);
+        camera.lookAt(0, pivotY - 0.04, 0);
+
+        const hemi = new THREE.HemisphereLight(theme === "night" ? 0xd8cfc2 : 0xfffcf6, theme === "night" ? 0x2e2a26 : 0x7c756c, theme === "night" ? 0.68 : 0.96);
+        const keyLight = new THREE.DirectionalLight(theme === "night" ? 0xffe9c8 : 0xfff8ec, 1.7);
+        keyLight.position.set(3.2, 4.8, 3.6);
+        const rim = new THREE.DirectionalLight(theme === "night" ? 0xd2c6b4 : 0xf5efe6, 0.55);
+        rim.position.set(-3.2, 2.8, -2.6);
+        scene.add(hemi, keyLight, rim);
+
+        const mat = new THREE.MeshStandardMaterial({
+          color: theme === "night" ? 0xc6bfb4 : 0xb8b2a8,
+          roughness: 0.46,
+          metalness: 0.06,
+        });
+        const mesh = new THREE.Mesh(model.normalizedGeom, mat);
+        mesh.rotation.y = ((frontYawDeg + 18) * Math.PI) / 180;
+        scene.add(mesh);
+
+        renderer.render(scene, camera);
+        const dataUrl = renderer.domElement.toDataURL("image/webp", 0.82);
+        mat.dispose();
+
+        snapshotCache.set(key, dataUrl);
+        resolve(dataUrl);
+      })
+      .catch(reject);
+  });
+}
 
 function getSharedRenderer(w: number, h: number): THREE.WebGLRenderer {
   if (!sharedRenderer) {
@@ -213,7 +272,17 @@ export const StlViewer: React.FC<StlViewerProps> = ({
   const baseMeshRef = useRef<THREE.Mesh | null>(null);
   const gridRef = useRef<THREE.GridHelper | null>(null);
   const rulerGroupRef = useRef<THREE.Group | null>(null);
+  const cubeMeshRef = useRef<THREE.Mesh | null>(null);
   const meshRef = useRef<THREE.Mesh | null>(null);
+  const raycasterRef = useRef(new THREE.Raycaster());
+  const studioCallbacksRef = useRef({
+    onMoveMiniature: studioOptions?.onMoveMiniature,
+    onMoveCube: studioOptions?.onMoveCube,
+  });
+  studioCallbacksRef.current = {
+    onMoveMiniature: studioOptions?.onMoveMiniature,
+    onMoveCube: studioOptions?.onMoveCube,
+  };
   const meshIsOwnedRef = useRef(false);
   const shadowRef = useRef<THREE.Mesh | null>(null);
   const lightsRef = useRef<{
@@ -244,6 +313,9 @@ export const StlViewer: React.FC<StlViewerProps> = ({
     baseCamY: 1.5,
     pivotY: 0.92,
     dragging: false,
+    dragTarget: "orbit" as "orbit" | "miniature" | "cube",
+    dragOffsetX: 0,
+    dragOffsetZ: 0,
     touchPending: false,
     pointerId: -1,
     startX: 0,
@@ -652,8 +724,9 @@ export const StlViewer: React.FC<StlViewerProps> = ({
         metalness: 0.12,
       });
       const cube = new THREE.Mesh(cubeGeom, cubeMat);
-      cube.position.set(1.12, cubeSize * 0.5, 0.25);
+      cube.position.set(studioOptions.cubeX, cubeSize * 0.5, studioOptions.cubeZ);
       rg.add(cube);
+      cubeMeshRef.current = cube;
 
       const cubeWire = new THREE.LineSegments(
         new THREE.EdgesGeometry(cubeGeom),
@@ -668,6 +741,8 @@ export const StlViewer: React.FC<StlViewerProps> = ({
 
       studioGroup.add(rg);
       rulerGroupRef.current = rg;
+    } else {
+      cubeMeshRef.current = null;
     }
 
     rotState.current.needsDraw = true;
@@ -679,6 +754,8 @@ export const StlViewer: React.FC<StlViewerProps> = ({
     studioOptions?.baseDiameterMm,
     studioOptions?.offsetX,
     studioOptions?.offsetZ,
+    studioOptions?.cubeX,
+    studioOptions?.cubeZ,
     studioOptions?.wireframe,
     studioOptions?.showRuler,
     studioOptions?.scaleFactor,
@@ -871,6 +948,35 @@ export const StlViewer: React.FC<StlViewerProps> = ({
 
   const MAX_TILT = (30 * Math.PI) / 180;
 
+  const raycastGridLocal = (clientX: number, clientY: number, spaceObj: THREE.Object3D): { x: number; z: number } | null => {
+    const canvas = canvasRef.current;
+    const camera = cameraRef.current;
+    const tiltGroup = tiltGroupRef.current;
+    const studioGroup = studioGroupRef.current;
+    if (!canvas || !camera || !tiltGroup || !studioGroup) return null;
+
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1
+    );
+
+    sceneRef.current?.updateMatrixWorld(true);
+    const raycaster = raycasterRef.current;
+    raycaster.setFromCamera(ndc, camera);
+
+    const planePoint = new THREE.Vector3();
+    studioGroup.getWorldPosition(planePoint);
+    const planeNormal = new THREE.Vector3(0, 1, 0).applyQuaternion(tiltGroup.getWorldQuaternion(new THREE.Quaternion())).normalize();
+    const gridPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(planeNormal, planePoint);
+
+    const worldHit = new THREE.Vector3();
+    if (!raycaster.ray.intersectPlane(gridPlane, worldHit)) return null;
+    const localHit = spaceObj.worldToLocal(worldHit.clone());
+    return { x: localHit.x, z: localHit.z };
+  };
+
   const handlePointerDown = (e: React.PointerEvent) => {
     const st = rotState.current;
     const pts = activePointersRef.current;
@@ -889,12 +995,51 @@ export const StlViewer: React.FC<StlViewerProps> = ({
         const [a, b] = Array.from(pts.values());
         st.pinchDist = Math.hypot(b.x - a.x, b.y - a.y);
         st.dragging = false;
+        st.dragTarget = "orbit";
         return;
       }
 
       if (pts.size === 1) {
+        const canvas = canvasRef.current;
+        const camera = cameraRef.current;
+        st.dragTarget = "orbit";
+
+        if (canvas && camera && spinGroupRef.current && studioGroupRef.current) {
+          const rect = canvas.getBoundingClientRect();
+          const ndc = new THREE.Vector2(
+            ((e.clientX - rect.left) / rect.width) * 2 - 1,
+            -((e.clientY - rect.top) / rect.height) * 2 + 1
+          );
+          sceneRef.current?.updateMatrixWorld(true);
+          const raycaster = raycasterRef.current;
+          raycaster.setFromCamera(ndc, camera);
+
+          // Check 1cm cube hit first (draggable in both orbit & move modes)
+          const cubeHits = cubeMeshRef.current ? raycaster.intersectObject(cubeMeshRef.current, false) : [];
+          if (cubeHits.length > 0 && studioCallbacksRef.current.onMoveCube) {
+            const hit = raycastGridLocal(e.clientX, e.clientY, studioGroupRef.current);
+            if (hit) {
+              st.dragTarget = "cube";
+              st.dragOffsetX = studioOptions.cubeX - hit.x;
+              st.dragOffsetZ = studioOptions.cubeZ - hit.z;
+            }
+          } else if (studioOptions.dragMode === "move" && studioCallbacksRef.current.onMoveMiniature) {
+            // In Move mode, dragging on the miniature (or grid) slides the miniature on the grid plane
+            const hit = raycastGridLocal(e.clientX, e.clientY, spinGroupRef.current);
+            if (hit) {
+              st.dragTarget = "miniature";
+              st.dragOffsetX = studioOptions.offsetX - hit.x;
+              st.dragOffsetZ = studioOptions.offsetZ - hit.z;
+            }
+          }
+        }
+
         const now = performance.now();
-        if (now - st.lastTapMs < 290 && Math.hypot(e.clientX - st.startX, e.clientY - st.startY) < 28) {
+        if (
+          st.dragTarget === "orbit" &&
+          now - st.lastTapMs < 290 &&
+          Math.hypot(e.clientX - st.startX, e.clientY - st.startY) < 28
+        ) {
           // Double-tap resets camera cleanly
           st.yaw = 0.22;
           st.tiltX = 0;
@@ -904,7 +1049,7 @@ export const StlViewer: React.FC<StlViewerProps> = ({
           st.needsDraw = true;
           return;
         }
-        st.lastTapMs = now;
+        st.lastTapMs = st.dragTarget === "orbit" ? now : 0;
         st.pointerId = e.pointerId;
         st.startX = e.clientX;
         st.startY = e.clientY;
@@ -954,6 +1099,27 @@ export const StlViewer: React.FC<StlViewerProps> = ({
       }
 
       if (!st.dragging || e.pointerId !== st.pointerId) return;
+
+      if (st.dragTarget === "cube" && studioGroupRef.current && studioCallbacksRef.current.onMoveCube) {
+        const hit = raycastGridLocal(e.clientX, e.clientY, studioGroupRef.current);
+        if (hit) {
+          const nx = Math.max(-1.45, Math.min(1.45, Number((hit.x + st.dragOffsetX).toFixed(2))));
+          const nz = Math.max(-1.45, Math.min(1.45, Number((hit.z + st.dragOffsetZ).toFixed(2))));
+          studioCallbacksRef.current.onMoveCube(nx, nz);
+        }
+        return;
+      }
+
+      if (st.dragTarget === "miniature" && spinGroupRef.current && studioCallbacksRef.current.onMoveMiniature) {
+        const hit = raycastGridLocal(e.clientX, e.clientY, spinGroupRef.current);
+        if (hit) {
+          const nx = Math.max(-1.2, Math.min(1.2, Number((hit.x + st.dragOffsetX).toFixed(2))));
+          const nz = Math.max(-1.2, Math.min(1.2, Number((hit.z + st.dragOffsetZ).toFixed(2))));
+          studioCallbacksRef.current.onMoveMiniature(nx, nz);
+        }
+        return;
+      }
+
       const dx = e.clientX - st.lastX;
       const dy = e.clientY - st.lastY;
       st.lastX = e.clientX;

@@ -8,10 +8,12 @@ import {
 } from "../context/AppContext";
 import { TEXT } from "../i18n/translations";
 import {
+  renderStlSnapshot,
   StlViewer,
   type AnvilStudioOptions,
   type CameraPreset,
   type StlMetrics,
+  type StudioDragMode,
   type StudioMaterialMode,
 } from "../components/StlViewer";
 import { DEMO_SHEETS, parseCharacterSheetJson } from "../utils/sheetParser";
@@ -47,6 +49,9 @@ export const AnvilPage: React.FC = () => {
   const [wireframe, setWireframe] = useState(false);
   const [showRuler, setShowRuler] = useState(true);
   const [autoSpin, setAutoSpin] = useState(false);
+  const [dragMode, setDragMode] = useState<StudioDragMode>("orbit");
+  const [cubePos, setCubePos] = useState({ x: 1.12, z: 0.25 });
+  const [snapshots, setSnapshots] = useState<Record<string, string>>({});
   const [materialMode, setMaterialMode] = useState<StudioMaterialMode>(
     forge.resinType === "abs_like" ? "abs_like" : "grey_8k"
   );
@@ -95,6 +100,27 @@ export const AnvilPage: React.FC = () => {
     });
   }, [miniatures, modelCat, modelQuery]);
 
+  // Lazily render cached static 2D snapshots when the Models picker tab is open
+  useEffect(() => {
+    if (tab !== "models" || filteredModels.length === 0) return;
+    let cancelled = false;
+    for (const m of filteredModels) {
+      const key = `${m.slug}|${theme}`;
+      if (snapshots[key]) continue;
+      renderStlSnapshot(m.stl_url, m.front_yaw_deg ?? 0, theme)
+        .then((dataUrl) => {
+          if (cancelled) return;
+          setSnapshots((prev) => (prev[key] ? prev : { ...prev, [key]: dataUrl }));
+        })
+        .catch(() => {
+          /* ignore individual snapshot failures */
+        });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, filteredModels, theme]);
+
   const studioOptions = useMemo<AnvilStudioOptions>(
     () => ({
       showGrid,
@@ -107,8 +133,13 @@ export const AnvilPage: React.FC = () => {
       yawOffsetDeg: forge.yawOffsetDeg,
       offsetX: forge.offsetX,
       offsetZ: forge.offsetZ,
+      cubeX: cubePos.x,
+      cubeZ: cubePos.z,
+      dragMode,
       cameraPreset,
       cameraPresetSeq,
+      onMoveMiniature: (x, z) => setForge((p) => ({ ...p, offsetX: x, offsetZ: z })),
+      onMoveCube: (x, z) => setCubePos({ x, z }),
     }),
     [
       showGrid,
@@ -121,8 +152,12 @@ export const AnvilPage: React.FC = () => {
       forge.yawOffsetDeg,
       forge.offsetX,
       forge.offsetZ,
+      cubePos.x,
+      cubePos.z,
+      dragMode,
       cameraPreset,
       cameraPresetSeq,
+      setForge,
     ]
   );
 
@@ -341,7 +376,7 @@ export const AnvilPage: React.FC = () => {
               className="anvil-stage-backdrop"
             />
             <div className="anvil-stage-vignette" aria-hidden="true" />
-            <div className="anvil-canvas-layer">
+            <div className={`anvil-canvas-layer ${dragMode === "move" ? "is-move-mode" : ""}`}>
               <StlViewer
                 stlUrl={forge.customStlBuffer ? undefined : forge.stlUrl}
                 customBuffer={forge.customStlBuffer}
@@ -357,6 +392,28 @@ export const AnvilPage: React.FC = () => {
 
           {/* Icon-only Camera & Viewport Toolbar (floating pill on desktop, clean dock bar on mobile) */}
           <div className="anvil-viewport-toolbar" role="toolbar" aria-label="Viewport tools">
+            <button
+              type="button"
+              className={`anvil-tool-btn ${dragMode === "move" ? "active" : ""}`}
+              title={
+                lang === "uk"
+                  ? "Переміщення по сітці (фігурка та куб 1 см)"
+                  : "Move on grid (miniature & 1cm cube)"
+              }
+              aria-label="Toggle move on grid"
+              onClick={() => setDragMode((m) => (m === "move" ? "orbit" : "move"))}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 2v20M2 12h20" />
+                <polyline points="9 5 12 2 15 5" />
+                <polyline points="9 19 12 22 15 19" />
+                <polyline points="5 9 2 12 5 15" />
+                <polyline points="19 9 22 12 19 15" />
+              </svg>
+            </button>
+
+            <span className="anvil-tool-sep" aria-hidden="true" />
+
             <button
               type="button"
               className={`anvil-tool-btn ${cameraPreset === "front" ? "active" : ""}`}
@@ -451,6 +508,9 @@ export const AnvilPage: React.FC = () => {
               aria-label="Reset camera"
               onClick={() => {
                 setAutoSpin(false);
+                setDragMode("orbit");
+                setCubePos({ x: 1.12, z: 0.25 });
+                setForge((p) => ({ ...p, offsetX: 0, offsetZ: 0 }));
                 triggerCamera("default");
               }}
             >
@@ -641,8 +701,8 @@ export const AnvilPage: React.FC = () => {
                       <input
                         type="range"
                         className="anvil-slider"
-                        min={-0.45}
-                        max={0.45}
+                        min={-1.2}
+                        max={1.2}
                         step={0.05}
                         value={forge.offsetX}
                         onChange={(e) => setForge((p) => ({ ...p, offsetX: Number(e.target.value) }))}
@@ -653,8 +713,8 @@ export const AnvilPage: React.FC = () => {
                       <input
                         type="range"
                         className="anvil-slider"
-                        min={-0.45}
-                        max={0.45}
+                        min={-1.2}
+                        max={1.2}
                         step={0.05}
                         value={forge.offsetZ}
                         onChange={(e) => setForge((p) => ({ ...p, offsetZ: Number(e.target.value) }))}
@@ -692,6 +752,7 @@ export const AnvilPage: React.FC = () => {
                 <div className="anvil-model-grid">
                   {filteredModels.map((m) => {
                     const isSelected = activeMini?.slug === m.slug && !forge.customStlBuffer;
+                    const snapUrl = snapshots[`${m.slug}|${theme}`];
                     return (
                       <button
                         key={m.slug}
@@ -714,9 +775,13 @@ export const AnvilPage: React.FC = () => {
                           }));
                         }}
                       >
-                        <div className="anvil-model-card-top">
-                          <span className="anvil-cat-tag">{tCat.cats[m.category]}</span>
-                          <span className="anvil-scale-tag">{m.scale_mm}mm</span>
+                        <div className="anvil-model-thumb">
+                          {snapUrl ? (
+                            <img src={snapUrl} alt={lang === "uk" ? m.name_uk : m.name_en} loading="lazy" />
+                          ) : (
+                            <div className="anvil-model-thumb-placeholder" aria-hidden="true" />
+                          )}
+                          <span className="anvil-scale-pill">{m.scale_mm}mm</span>
                         </div>
                         <div className="anvil-model-card-name serif">
                           {lang === "uk" ? m.name_uk : m.name_en}

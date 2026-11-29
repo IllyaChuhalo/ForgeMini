@@ -2262,15 +2262,16 @@ body.night .workshop-candle {
    ANVIL STUDIO (2.5D Anvil Workbench + 3D Editor + Visual Picker)
    ========================================================================== */
 .anvil-studio-page {
-  padding-top: 20px;
-  padding-bottom: 52px;
+  max-width: min(1680px, 100%);
+  padding-top: 16px;
+  padding-bottom: 24px;
 }
 
 .anvil-studio-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 400px);
-  gap: 20px;
-  align-items: start;
+  grid-template-columns: minmax(0, 1.65fr) minmax(380px, 460px);
+  gap: 18px;
+  align-items: stretch;
 }
 
 .anvil-stage-card {
@@ -2278,7 +2279,8 @@ body.night .workshop-candle {
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  height: 580px;
+  height: calc(100dvh - 104px);
+  min-height: 580px;
   border-radius: 14px;
   overflow: hidden;
   border: 1px solid var(--hairline);
@@ -2337,6 +2339,11 @@ body.night .anvil-stage-vignette {
   position: absolute;
   inset: 0;
   z-index: 2;
+}
+
+.anvil-canvas-layer.is-move-mode,
+.anvil-canvas-layer.is-move-mode .stl-viewer-wrap {
+  cursor: move;
 }
 
 .anvil-hud-top {
@@ -2475,13 +2482,14 @@ body.night .anvil-viewport-toolbar {
 /* Right Studio Inspector */
 .anvil-inspector {
   min-width: 0;
+  height: calc(100dvh - 104px);
+  min-height: 580px;
   background: var(--surface);
   border: 1px solid var(--hairline);
   border-radius: 14px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  max-height: 680px;
 }
 
 .anvil-tabs-bar {
@@ -2656,9 +2664,7 @@ body.night .anvil-viewport-toolbar {
 .anvil-model-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  max-height: 330px;
-  overflow-y: auto;
+  gap: 10px;
   padding-right: 2px;
 }
 
@@ -2666,15 +2672,54 @@ body.night .anvil-viewport-toolbar {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
-  padding: 10px 11px;
-  border-radius: 9px;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 10px;
   border: 1px solid var(--hairline);
   background: color-mix(in srgb, var(--bg) 42%, var(--surface));
   color: var(--text);
   text-align: left;
   cursor: pointer;
   transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.14s ease;
+}
+
+.anvil-model-thumb {
+  position: relative;
+  width: 100%;
+  height: 112px;
+  border-radius: 7px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--bg) 78%, var(--surface));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.anvil-model-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+}
+
+.anvil-model-thumb-placeholder {
+  width: 48px;
+  height: 68px;
+  border-radius: 8px;
+  background: var(--skeleton);
+}
+
+.anvil-scale-pill {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 600;
+  background: rgba(24, 27, 34, 0.72);
+  color: #f4ece0;
 }
 
 .anvil-model-card:hover {
@@ -2837,10 +2882,13 @@ body.night .anvil-viewport-toolbar {
     height: 36px;
   }
   .anvil-inspector {
+    height: auto;
+    min-height: 0;
     max-height: none;
   }
   .anvil-model-grid {
-    max-height: 260px;
+    max-height: 320px;
+    overflow-y: auto;
   }
 }
 
