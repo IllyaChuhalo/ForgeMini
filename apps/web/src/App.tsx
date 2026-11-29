@@ -40,16 +40,37 @@ const Shell: React.FC = () => {
       lastDx: 0,
     };
 
+    let snapTimer = 0;
+
     const getBottomTrack = () => document.querySelector<HTMLElement>(".bottom-nav-track");
 
-    const resetVisuals = () => {
+    const clearHostStyles = () => {
+      window.clearTimeout(snapTimer);
       host.style.transition = "";
       host.style.transform = "";
+      host.style.transformOrigin = "";
+      host.style.opacity = "";
+    };
+
+    const clearBottomTrack = () => {
       const track = getBottomTrack();
       if (track) {
         track.classList.remove("is-scrubbing");
         track.style.removeProperty("--drag-delta");
       }
+    };
+
+    const springBackHost = () => {
+      window.clearTimeout(snapTimer);
+      host.style.transition = "transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease";
+      host.style.transform = "scaleX(1)";
+      host.style.opacity = "1";
+      snapTimer = window.setTimeout(() => {
+        host.style.transition = "";
+        host.style.transform = "";
+        host.style.transformOrigin = "";
+        host.style.opacity = "";
+      }, 230);
     };
 
     const onTouchStart = (e: TouchEvent) => {
@@ -86,9 +107,10 @@ const Shell: React.FC = () => {
       gesture.lastDx = dx;
 
       if (gesture.locked === "unknown") {
-        if (Math.hypot(dx, dy) < 14) return;
-        if (Math.abs(dx) > Math.abs(dy) * 1.45) {
+        if (Math.hypot(dx, dy) < 12) return;
+        if (Math.abs(dx) > Math.abs(dy) * 1.35) {
           gesture.locked = "horizontal";
+          window.clearTimeout(snapTimer);
           host.style.transition = "none";
           const track = getBottomTrack();
           track?.classList.add("is-scrubbing");
@@ -101,17 +123,27 @@ const Shell: React.FC = () => {
 
       if (gesture.locked !== "horizontal") return;
 
+      // Lock vertical scroll cleanly during committed horizontal swipe
+      if (e.cancelable) {
+        e.preventDefault();
+      }
+
       const idx = PRIMARY_TABS.indexOf(page === "admin" ? "account" : page);
       if (idx === -1) return;
 
       const atEdge = (idx === 0 && dx > 0) || (idx === PRIMARY_TABS.length - 1 && dx < 0);
-      const dampedDx = atEdge ? dx * 0.22 : dx;
-      host.style.transform = `translate3d(${(dampedDx * 0.16).toFixed(1)}px, 0, 0)`;
+      const effectiveDx = atEdge ? dx * 0.35 : dx;
+      const stretch = Math.min(0.052, Math.abs(effectiveDx) / 3600);
+      const dim = Math.min(0.14, Math.abs(effectiveDx) / 1600);
+
+      host.style.transformOrigin = dx > 0 ? "left center" : "right center";
+      host.style.transform = `scaleX(${(1 + stretch).toFixed(4)})`;
+      host.style.opacity = (1 - dim).toFixed(3);
 
       const track = getBottomTrack();
       if (track) {
         const dragSpan = Math.max(window.innerWidth * 0.65, 180);
-        const rawDelta = -dampedDx / dragSpan;
+        const rawDelta = -effectiveDx / dragSpan;
         const clampedDelta = Math.max(-idx, Math.min(PRIMARY_TABS.length - 1 - idx, rawDelta));
         track.style.setProperty("--drag-delta", String(clampedDelta));
       }
@@ -124,32 +156,42 @@ const Shell: React.FC = () => {
       const elapsed = performance.now() - gesture.startTime;
       gesture.active = false;
       gesture.locked = "unknown";
-      resetVisuals();
+      clearBottomTrack();
 
-      if (!wasHorizontal || e.type === "touchcancel") return;
+      if (!wasHorizontal || e.type === "touchcancel") {
+        if (wasHorizontal) springBackHost();
+        else clearHostStyles();
+        return;
+      }
 
       const idx = PRIMARY_TABS.indexOf(page === "admin" ? "account" : page);
-      if (idx === -1) return;
+      if (idx === -1) {
+        clearHostStyles();
+        return;
+      }
 
-      const shouldCommit = Math.abs(dx) >= 62 || (Math.abs(dx) >= 34 && elapsed < 240);
-      if (!shouldCommit) return;
-
-      if (dx < 0 && idx < PRIMARY_TABS.length - 1) {
+      const shouldCommit = Math.abs(dx) >= 58 || (Math.abs(dx) >= 32 && elapsed < 240);
+      if (shouldCommit && dx < 0 && idx < PRIMARY_TABS.length - 1) {
+        clearHostStyles();
         setPage(PRIMARY_TABS[idx + 1]);
         window.scrollTo({ top: 0, behavior: "auto" });
-      } else if (dx > 0 && idx > 0) {
+      } else if (shouldCommit && dx > 0 && idx > 0) {
+        clearHostStyles();
         setPage(PRIMARY_TABS[idx - 1]);
         window.scrollTo({ top: 0, behavior: "auto" });
+      } else {
+        springBackHost();
       }
     };
 
     host.addEventListener("touchstart", onTouchStart, { passive: true });
-    host.addEventListener("touchmove", onTouchMove, { passive: true });
+    host.addEventListener("touchmove", onTouchMove, { passive: false });
     host.addEventListener("touchend", onTouchEnd, { passive: true });
     host.addEventListener("touchcancel", onTouchEnd, { passive: true });
 
     return () => {
-      resetVisuals();
+      clearHostStyles();
+      clearBottomTrack();
       host.removeEventListener("touchstart", onTouchStart);
       host.removeEventListener("touchmove", onTouchMove);
       host.removeEventListener("touchend", onTouchEnd);
