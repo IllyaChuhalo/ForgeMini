@@ -397,6 +397,16 @@ body.night .brand img {
   transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
+.menu-button svg {
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.menu-button.is-open svg,
+.mobile-settings-wrap:has(#site-settings:popover-open) .menu-button svg {
+  transform: rotate(90deg);
+}
+
 .menu-button:hover {
   border-color: var(--brass);
   background: var(--pill-active-bg);
@@ -491,6 +501,9 @@ body.night .brand img {
   .mobile-settings-wrap {
     display: flex;
     align-items: center;
+  }
+  .mobile-settings-wrap.is-hidden {
+    display: none;
   }
 }
 
@@ -3024,12 +3037,28 @@ body.night .anvil-viewport-toolbar {
 @media (max-width: 860px) {
   .mobile-account-settings {
     display: block;
-    margin-bottom: 20px;
-    padding: 16px 18px;
+    margin-bottom: 24px;
+    padding: 18px 18px 12px;
+  }
+  .mobile-account-settings .settings-popover-title {
+    margin-bottom: 8px;
+    padding-bottom: 10px;
+  }
+  .mobile-account-settings .settings-row {
+    padding: 12px 0;
+    min-height: 52px;
+    gap: 16px;
+  }
+  .mobile-account-settings .settings-row + .settings-row {
+    border-top: 1px solid var(--hairline);
+  }
+  .mobile-account-settings .seg-control,
+  .settings-popover .seg-control {
+    min-width: 96px;
   }
   .mobile-account-settings-wrap {
     display: block;
     max-width: 460px;
-    margin: -18px auto 0;
+    margin: -14px auto 0;
   }
 }

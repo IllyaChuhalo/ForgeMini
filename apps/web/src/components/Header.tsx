@@ -11,6 +11,7 @@ export const Header: React.FC = () => {
   const navListRef = useRef<HTMLUListElement>(null);
   const indicatorRef = useRef<HTMLSpanElement>(null);
   const [fallbackOpen, setFallbackOpen] = useState(false);
+  const [popoverOpen, setPopoverOpen] = useState(false);
 
   const supportsPopover =
     typeof HTMLElement !== "undefined" && Object.hasOwn(HTMLElement.prototype, "popover");
@@ -59,6 +60,12 @@ export const Header: React.FC = () => {
     if (!el) return;
     if (supportsPopover) {
       el.setAttribute("popover", "auto");
+      const onToggle = (e: Event) => {
+        const nextOpen = (e as Event & { newState?: string }).newState === "open";
+        setPopoverOpen(nextOpen);
+      };
+      el.addEventListener("toggle", onToggle);
+      return () => el.removeEventListener("toggle", onToggle);
     } else {
       el.removeAttribute("popover");
     }
@@ -109,6 +116,13 @@ export const Header: React.FC = () => {
   ];
 
   const showMobileSettingsGear = page !== "account" && page !== "admin";
+  const isMenuOpen = supportsPopover ? popoverOpen : fallbackOpen;
+
+  useEffect(() => {
+    if (!showMobileSettingsGear) {
+      closeSettings();
+    }
+  }, [showMobileSettingsGear]);
 
   return (
     <header className="site-header">
@@ -166,68 +180,67 @@ export const Header: React.FC = () => {
           </button>
         </div>
 
-        {/* Mobile compact Settings Gear (hidden on Account/Admin tab where settings live inline) */}
-        {showMobileSettingsGear && (
-          <div className="mobile-settings-wrap">
-            <button
-              type="button"
-              className="menu-button"
-              aria-controls="site-settings"
-              aria-label={t.nav.settings}
-              title={t.nav.settings}
-              {...({ popovertarget: "site-settings", popovertargetaction: "toggle" } as Record<string, string>)}
-              onClick={() => {
-                if (!supportsPopover) {
-                  setFallbackOpen((o) => !o);
-                }
-              }}
+        {/* Mobile compact Settings Gear (kept mounted for popover stability, hidden on Account/Admin tab) */}
+        <div className={`mobile-settings-wrap ${showMobileSettingsGear ? "" : "is-hidden"}`}>
+          <button
+            type="button"
+            className={`menu-button ${isMenuOpen ? "is-open" : ""}`}
+            aria-controls="site-settings"
+            aria-expanded={isMenuOpen}
+            aria-label={t.nav.settings}
+            title={t.nav.settings}
+            {...({ popovertarget: "site-settings", popovertargetaction: "toggle" } as Record<string, string>)}
+            onClick={() => {
+              if (!supportsPopover) {
+                setFallbackOpen((o) => !o);
+              }
+            }}
+          >
+            <svg
+              aria-hidden="true"
+              width="19"
+              height="19"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
             >
-              <svg
-                aria-hidden="true"
-                width="19"
-                height="19"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.9"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <circle cx="12" cy="12" r="3.2" />
-                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-              </svg>
-            </button>
+              <circle cx="12" cy="12" r="3.2" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+          </button>
 
-            <div
-              ref={settingsRef}
-              id="site-settings"
-              className={`settings-popover ${!supportsPopover && fallbackOpen ? "is-open" : ""}`}
-            >
-              <div className="settings-popover-title">{t.nav.settings}</div>
-              <div className="settings-row">
-                <span>{t.nav.language}</span>
-                <LanguageSegControl />
-              </div>
-              <div className="settings-row">
-                <span>{t.nav.theme}</span>
-                <ThemeSegControl />
-              </div>
-              {user?.role === "admin" && (
-                <div className="settings-row settings-admin-row">
-                  <button
-                    type="button"
-                    className="nav-btn"
-                    style={{ width: "100%", justifyContent: "space-between", padding: "8px 4px" }}
-                    onClick={() => navigateTo("admin")}
-                  >
-                    <span>{t.nav.admin}</span>
-                    <span>→</span>
-                  </button>
-                </div>
-              )}
+          <div
+            ref={settingsRef}
+            id="site-settings"
+            className={`settings-popover ${!supportsPopover && fallbackOpen ? "is-open" : ""}`}
+          >
+            <div className="settings-popover-title">{t.nav.settings}</div>
+            <div className="settings-row">
+              <span>{t.nav.language}</span>
+              <LanguageSegControl />
             </div>
+            <div className="settings-row">
+              <span>{t.nav.theme}</span>
+              <ThemeSegControl />
+            </div>
+            {user?.role === "admin" && (
+              <div className="settings-row settings-admin-row">
+                <button
+                  type="button"
+                  className="nav-btn"
+                  style={{ width: "100%", justifyContent: "space-between", padding: "8px 4px" }}
+                  onClick={() => navigateTo("admin")}
+                >
+                  <span>{t.nav.admin}</span>
+                  <span>→</span>
+                </button>
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </div>
     </header>
   );
