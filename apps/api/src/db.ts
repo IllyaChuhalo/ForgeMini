@@ -1,15 +1,14 @@
-import mysql from "mysql2/promise";
+import { Pool } from "pg";
 import type { CreateMiniatureInput } from "@forgemini/shared";
 import { hashPassword } from "./auth.js";
 
-export const pool = mysql.createPool({
+export const pool = new Pool({
   host: process.env.DB_HOST || "127.0.0.1",
-  port: Number(process.env.DB_PORT || 3306),
+  port: Number(process.env.DB_PORT || 5432),
   database: process.env.DB_NAME || "forgemini",
   user: process.env.DB_USER || "forgemini",
   password: process.env.DB_PASSWORD || "forgemini_pass",
-  waitForConnections: true,
-  connectionLimit: 10,
+  max: 10,
 });
 
 const SEED_MINIATURES: CreateMiniatureInput[] = [
@@ -240,17 +239,6 @@ const SEED_MINIATURES: CreateMiniatureInput[] = [
   },
 ];
 
-async function ensureTableColumn(table: "orders" | "miniatures", columnName: string, alterClause: string): Promise<void> {
-  const [rows] = await pool.query<mysql.RowDataPacket[]>(
-    `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
-     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?`,
-    [table, columnName]
-  );
-  if (rows.length === 0) {
-    await pool.query(`ALTER TABLE ${table} ADD COLUMN ${alterClause}`);
-  }
-}
-
 export async function initDatabase(): Promise<void> {
   for (let attempt = 1; attempt <= 20; attempt++) {
     try {
@@ -264,41 +252,39 @@ export async function initDatabase(): Promise<void> {
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS users (
-      id INT AUTO_INCREMENT PRIMARY KEY,
+      id SERIAL PRIMARY KEY,
       email VARCHAR(160) NOT NULL UNIQUE,
       password_hash VARCHAR(255) NOT NULL,
       name VARCHAR(160) NOT NULL,
-      role ENUM('customer', 'admin') NOT NULL DEFAULT 'customer',
-      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+      role VARCHAR(20) NOT NULL DEFAULT 'customer' CHECK (role IN ('customer', 'admin')),
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    );
   `);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS miniatures (
-      id INT AUTO_INCREMENT PRIMARY KEY,
+      id SERIAL PRIMARY KEY,
       slug VARCHAR(100) NOT NULL UNIQUE,
       name_uk VARCHAR(160) NOT NULL,
       name_en VARCHAR(160) NOT NULL,
       desc_uk TEXT NOT NULL,
       desc_en TEXT NOT NULL,
-      category ENUM('heroes', 'mages', 'monsters') NOT NULL DEFAULT 'heroes',
+      category VARCHAR(20) NOT NULL DEFAULT 'heroes' CHECK (category IN ('heroes', 'mages', 'monsters')),
       scale_mm INT NOT NULL DEFAULT 32,
       price_uah INT NOT NULL DEFAULT 340,
       price_usd INT NOT NULL DEFAULT 14,
       stl_url VARCHAR(255) NOT NULL,
       default_school VARCHAR(40) NOT NULL DEFAULT 'none',
-      front_yaw_deg INT NOT NULL DEFAULT 180,
-      featured TINYINT(1) NOT NULL DEFAULT 0,
-      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+      front_yaw_deg INT NOT NULL DEFAULT 0,
+      featured BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    );
   `);
-
-  await ensureTableColumn("miniatures", "front_yaw_deg", "front_yaw_deg INT NOT NULL DEFAULT 180 AFTER default_school");
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS orders (
-      id INT AUTO_INCREMENT PRIMARY KEY,
-      user_id INT NULL,
+      id SERIAL PRIMARY KEY,
+      user_id INT NULL REFERENCES users(id) ON DELETE SET NULL,
       customer_name VARCHAR(160) NOT NULL,
       customer_email VARCHAR(160) NOT NULL,
       customer_phone VARCHAR(60) NULL,
@@ -312,67 +298,61 @@ export async function initDatabase(): Promise<void> {
       magic_school VARCHAR(40) NOT NULL DEFAULT 'none',
       notes TEXT NULL,
       character_summary TEXT NULL,
-      items_json TEXT NULL,
+      items_json JSONB NULL,
       total_uah INT NOT NULL,
       total_usd INT NOT NULL,
-      email_sent TINYINT(1) NOT NULL DEFAULT 0,
-      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+      email_sent BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    );
   `);
-
-  await ensureTableColumn("orders", "user_id", "user_id INT NULL AFTER id");
-  await ensureTableColumn("orders", "customer_phone", "customer_phone VARCHAR(60) NULL AFTER customer_email");
-  await ensureTableColumn("orders", "delivery_method", "delivery_method VARCHAR(40) NOT NULL DEFAULT 'nova_poshta' AFTER customer_phone");
-  await ensureTableColumn("orders", "payment_method", "payment_method VARCHAR(40) NOT NULL DEFAULT 'cod' AFTER delivery_method");
-  await ensureTableColumn("orders", "status", "status VARCHAR(30) NOT NULL DEFAULT 'new' AFTER payment_method");
-  await ensureTableColumn("orders", "items_json", "items_json TEXT NULL AFTER character_summary");
 
   const adminEmail = (process.env.ADMIN_EMAIL || "admin@forgemini.local").trim().toLowerCase();
   const envAdminPass = process.env.ADMIN_PASSWORD?.trim() || "";
   const effectiveAdminPass = envAdminPass && !envAdminPass.startsWith("change_me_") ? envAdminPass : "";
 
-  const [userRows] = await pool.query<mysql.RowDataPacket[]>("SELECT COUNT(*) AS cnt FROM users");
-  if (Number(userRows[0]?.cnt ?? 0) === 0) {
+  const userCountRes = await pool.query<{ cnt: string }>("SELECT COUNT(*) AS cnt FROM users");
+  if (Number(userCountRes.rows[0]?.cnt ?? 0) === 0) {
     await pool.query(
-      "INSERT INTO users (email, password_hash, name, role) VALUES (?, ?, ?, ?)",
+      "INSERT INTO users (email, password_hash, name, role) VALUES ($1, $2, $3, $4)",
       [adminEmail, hashPassword(effectiveAdminPass || "ForgeAdmin2026!"), "Майстер Кузні", "admin"]
     );
     await pool.query(
-      "INSERT INTO users (email, password_hash, name, role) VALUES (?, ?, ?, ?)",
+      "INSERT INTO users (email, password_hash, name, role) VALUES ($1, $2, $3, $4)",
       ["hero@forgemini.local", hashPassword("HeroPass2026!"), "Олександр Гравець", "customer"]
     );
   } else if (effectiveAdminPass) {
     await pool.query(
-      "UPDATE users SET email = ?, password_hash = ? WHERE role = 'admin' LIMIT 1",
+      `UPDATE users SET email = $1, password_hash = $2
+       WHERE id = (SELECT id FROM users WHERE role = 'admin' ORDER BY id ASC LIMIT 1)`,
       [adminEmail, hashPassword(effectiveAdminPass)]
     );
   }
 
-  // Safely remove deprecated built-in KayKit models (never touch custom /api/uploads/ items) and sync MZ4250 catalog
+  // Safely remove deprecated built-in models while preserving custom /api/uploads/ items
   const activeStlUrls = SEED_MINIATURES.map((m) => m.stl_url);
-  const placeholders = activeStlUrls.map(() => "?").join(",");
   await pool.query(
-    `DELETE FROM miniatures WHERE stl_url LIKE '/models/%' AND stl_url NOT IN (${placeholders})`,
-    activeStlUrls
+    `DELETE FROM miniatures WHERE stl_url LIKE '/models/%' AND NOT (stl_url = ANY($1::text[]))`,
+    [activeStlUrls]
   );
 
   for (const m of SEED_MINIATURES) {
     await pool.query(
-      `INSERT INTO miniatures (slug, name_uk, name_en, desc_uk, desc_en, category, scale_mm, price_uah, price_usd, stl_url, default_school, front_yaw_deg, featured)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE
-         name_uk = VALUES(name_uk),
-         name_en = VALUES(name_en),
-         desc_uk = VALUES(desc_uk),
-         desc_en = VALUES(desc_en),
-         category = VALUES(category),
-         scale_mm = VALUES(scale_mm),
-         price_uah = VALUES(price_uah),
-         price_usd = VALUES(price_usd),
-         stl_url = VALUES(stl_url),
-         default_school = VALUES(default_school),
-         front_yaw_deg = VALUES(front_yaw_deg),
-         featured = VALUES(featured)`,
+      `INSERT INTO miniatures
+         (slug, name_uk, name_en, desc_uk, desc_en, category, scale_mm, price_uah, price_usd, stl_url, default_school, front_yaw_deg, featured)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+       ON CONFLICT (slug) DO UPDATE SET
+         name_uk = EXCLUDED.name_uk,
+         name_en = EXCLUDED.name_en,
+         desc_uk = EXCLUDED.desc_uk,
+         desc_en = EXCLUDED.desc_en,
+         category = EXCLUDED.category,
+         scale_mm = EXCLUDED.scale_mm,
+         price_uah = EXCLUDED.price_uah,
+         price_usd = EXCLUDED.price_usd,
+         stl_url = EXCLUDED.stl_url,
+         default_school = EXCLUDED.default_school,
+         front_yaw_deg = EXCLUDED.front_yaw_deg,
+         featured = EXCLUDED.featured`,
       [
         m.slug,
         m.name_uk,
@@ -386,7 +366,7 @@ export async function initDatabase(): Promise<void> {
         m.stl_url,
         m.default_school ?? "none",
         m.front_yaw_deg ?? 0,
-        m.featured ? 1 : 0,
+        Boolean(m.featured),
       ]
     );
   }

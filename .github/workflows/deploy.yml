@@ -25,7 +25,6 @@ jobs:
           if [ ! -f /home/chipi/forgemini/.env ]; then
             cp /home/chipi/forgemini/.env.example /home/chipi/forgemini/.env
             sed -i "s|^DB_PASSWORD=.*|DB_PASSWORD=$(openssl rand -hex 24)|" /home/chipi/forgemini/.env
-            sed -i "s|^MYSQL_ROOT_PASSWORD=.*|MYSQL_ROOT_PASSWORD=$(openssl rand -hex 24)|" /home/chipi/forgemini/.env
             sed -i "s|^AUTH_SECRET=.*|AUTH_SECRET=$(openssl rand -hex 32)|" /home/chipi/forgemini/.env
             sed -i "s|^ADMIN_PASSWORD=.*|ADMIN_PASSWORD=$(openssl rand -hex 24)|" /home/chipi/forgemini/.env
           fi
@@ -56,5 +55,5 @@ jobs:
             sleep 2
           done
           docker compose ps
-          docker compose logs --tail=60 api mysql web
+          docker compose logs --tail=60 api postgres web
           exit 1

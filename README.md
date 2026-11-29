@@ -71,7 +71,7 @@ Once running, services are bound to localhost by default (`BIND_ADDR=127.0.0.1`)
 - **Web App**: `http://localhost:3000`
 - **API Health**: `http://localhost:4000/api/health`
 - **Mailpit Inbox**: `http://localhost:8025`
-- **MySQL**: `localhost:3307`
+- **PostgreSQL**: `localhost:5433`
 
 ### 2. Local Workspace Build (Optional)
 
@@ -83,7 +83,7 @@ pnpm run build
 Run individual workspaces in watch mode after starting `mysql` and `mailpit` via Docker:
 
 ```bash
-docker compose up -d mysql mailpit
+docker compose up -d postgres mailpit
 pnpm dev:api
 pnpm dev:web
 ```

@@ -411,8 +411,8 @@ export const StlViewer: React.FC<StlViewerProps> = ({
         studioGroupRef.current.position.set(0, -pivotY, 0);
       }
       if (studioOptions) {
-        cameraRef.current.position.set(0, Math.max(1.05, pivotY + 0.68), 4.75);
-        cameraRef.current.lookAt(0, pivotY + 0.02, 0);
+        cameraRef.current.position.set(0, Math.max(1.25, pivotY + 0.98), 4.95);
+        cameraRef.current.lookAt(0, pivotY - 0.22, 0);
       } else {
         cameraRef.current.position.set(0, Math.max(0.85, pivotY + 0.52), 4.3);
         cameraRef.current.lookAt(0, pivotY - 0.04, 0);
@@ -542,8 +542,9 @@ export const StlViewer: React.FC<StlViewerProps> = ({
     if (studioOptions?.showGrid) {
       const centerColor = theme === "night" ? 0xd4a056 : 0x9b6d32;
       const lineColor = theme === "night" ? 0x6f685f : 0x7c7469;
-      const grid = new THREE.GridHelper(3.6, 12, centerColor, lineColor);
+      const grid = new THREE.GridHelper(3.4, 12, centerColor, lineColor);
       grid.position.y = 0.002;
+      grid.rotation.y = Math.PI / 6;
       const mats = Array.isArray(grid.material) ? grid.material : [grid.material];
       mats.forEach((m) => {
         m.transparent = true;

@@ -104,7 +104,7 @@ export const AuthPage: React.FC = () => {
 
         <div className="account-legal-note">
           <span>© 2026 ForgeMini · Miniatures by MZ4250 (CC BY / CC BY-NC) · 8K SLA Printing</span>
-          <span>React + TypeScript + Three.js + Node.js + MySQL</span>
+          <span>React + TypeScript + Three.js + Fastify + PostgreSQL</span>
         </div>
       </main>
     );

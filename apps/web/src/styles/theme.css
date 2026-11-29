@@ -765,7 +765,10 @@ body.night .brand img {
   }
 }
 
-/* Procedural Forged Steel & Bronze Accent Button (theme-adaptive, resolution-independent) */
+/* Procedural Ornate Forged Steel & Bronze Filigree Accent Button
+   - Daylight: Radiant polished steel + raised antique bronze filigree
+   - Night Forge: Blued/blackened forged steel + glowing bronze filigree
+   - Hover: specular sheen sweeps right -> left; Unhover: sweeps left -> right */
 .btn-primary {
   position: relative;
   overflow: hidden;
@@ -773,135 +776,158 @@ body.night .brand img {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 10px 22px;
+  padding: 11px 24px;
   border-radius: 7px;
-  border: 1px solid #9d7540;
-  background:
+  border: 1.5px solid #9a703a;
+  background-color: #dcd7ce;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Cpath d='M1 12V3a2 2 0 0 1 2-2h9M4 10V5.5A1.5 1.5 0 0 1 5.5 4H10M5.5 5.5l2 2' fill='none' stroke='%239a703a' stroke-width='1.35' stroke-linecap='round'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Cpath d='M19 12V3a2 2 0 0 0-2-2H8M16 10V5.5A1.5 1.5 0 0 0 14.5 4H10M14.5 5.5l-2 2' fill='none' stroke='%239a703a' stroke-width='1.35' stroke-linecap='round'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Cpath d='M1 8v9a2 2 0 0 0 2 2h9M4 10v4.5A1.5 1.5 0 0 0 5.5 16H10M5.5 14.5l2-2' fill='none' stroke='%239a703a' stroke-width='1.35' stroke-linecap='round'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Cpath d='M19 8v9a2 2 0 0 1-2 2H8M16 10v4.5a1.5 1.5 0 0 1-1.5 1.5H10M14.5 14.5l-2-2' fill='none' stroke='%239a703a' stroke-width='1.35' stroke-linecap='round'/%3E%3C/svg%3E"),
     repeating-linear-gradient(
       90deg,
-      rgba(255, 255, 255, 0.16) 0px,
-      rgba(255, 255, 255, 0.16) 1px,
+      rgba(255, 255, 255, 0.14) 0px,
+      rgba(255, 255, 255, 0.14) 1px,
       transparent 1px,
-      transparent 5px
+      transparent 4px
     ),
     linear-gradient(
       180deg,
-      #f6f4ef 0%,
-      #e6e2d9 46%,
-      #cfc9be 52%,
-      #dfdacf 100%
+      #f8f6f2 0%,
+      #e6e2da 46%,
+      #ccc6ba 53%,
+      #e0dbd1 100%
     );
-  color: #241f1a;
+  background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, repeat, no-repeat;
+  background-position: 3px 3px, calc(100% - 3px) 3px, 3px calc(100% - 3px), calc(100% - 3px) calc(100% - 3px), 0 0, 0 0;
+  background-size: 13px 13px, 13px 13px, 13px 13px, 13px 13px, auto, 100% 100%;
+  color: #231e19;
   font-size: 14px;
   font-weight: 600;
-  letter-spacing: 0.01em;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
+  letter-spacing: 0.015em;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.78);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.92),
-    inset 0 -1.5px 0 rgba(138, 96, 42, 0.42),
-    0 2px 6px rgba(28, 22, 16, 0.12),
-    0 1px 0 rgba(122, 82, 34, 0.22);
+    inset 0 0 0 2px rgba(154, 112, 58, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    inset 0 -2px 0 rgba(128, 88, 38, 0.44),
+    0 2px 7px rgba(28, 22, 16, 0.14);
   cursor: pointer;
-  transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease, filter 0.2s ease;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease;
 }
 
+/* Sweeping metallic glint: right->left on hover, left->right on unhover */
 .btn-primary::before {
   content: "";
   position: absolute;
-  inset: 0;
+  top: -10%;
+  bottom: -10%;
+  left: 0;
+  width: 55%;
   pointer-events: none;
   background: linear-gradient(
-    115deg,
-    transparent 20%,
-    rgba(255, 255, 255, 0.42) 48%,
-    rgba(255, 240, 210, 0.18) 54%,
-    transparent 76%
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.18) 25%,
+    rgba(255, 252, 240, 0.78) 50%,
+    rgba(255, 232, 188, 0.24) 75%,
+    transparent 100%
   );
-  opacity: 0.55;
-  transition: opacity 0.25s ease;
+  transform: translateX(220%) skewX(-24deg);
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
 }
 
 .btn-primary:hover {
-  border-color: #b48546;
-  filter: brightness(1.03);
+  border-color: #b78542;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.96),
-    inset 0 -1.5px 0 rgba(158, 108, 44, 0.52),
-    0 4px 12px rgba(158, 117, 64, 0.24),
-    0 1px 0 rgba(122, 82, 34, 0.3);
+    inset 0 0 0 2px rgba(183, 133, 66, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -2px 0 rgba(154, 106, 44, 0.56),
+    0 4px 14px rgba(154, 112, 58, 0.28);
   transform: translateY(-1px);
 }
 
 .btn-primary:hover::before {
-  opacity: 0.9;
+  transform: translateX(-140%) skewX(-24deg);
 }
 
 .btn-primary:active {
   transform: translateY(1px) scale(0.99);
   box-shadow:
-    inset 0 2px 4px rgba(40, 30, 18, 0.22),
+    inset 0 2px 5px rgba(40, 30, 18, 0.24),
     inset 0 -1px 0 rgba(255, 255, 255, 0.5);
 }
 
 html.night .btn-primary,
 body.night .btn-primary {
-  border-color: rgba(206, 156, 88, 0.72);
-  background:
+  border-color: rgba(208, 158, 90, 0.78);
+  background-color: #252a34;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Cpath d='M1 12V3a2 2 0 0 1 2-2h9M4 10V5.5A1.5 1.5 0 0 1 5.5 4H10M5.5 5.5l2 2' fill='none' stroke='%23d4a056' stroke-width='1.35' stroke-linecap='round'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Cpath d='M19 12V3a2 2 0 0 0-2-2H8M16 10V5.5A1.5 1.5 0 0 0 14.5 4H10M14.5 5.5l-2 2' fill='none' stroke='%23d4a056' stroke-width='1.35' stroke-linecap='round'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Cpath d='M1 8v9a2 2 0 0 0 2 2h9M4 10v4.5A1.5 1.5 0 0 0 5.5 16H10M5.5 14.5l2-2' fill='none' stroke='%23d4a056' stroke-width='1.35' stroke-linecap='round'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'%3E%3Cpath d='M19 8v9a2 2 0 0 1-2 2H8M16 10v4.5a1.5 1.5 0 0 1-1.5 1.5H10M14.5 14.5l-2-2' fill='none' stroke='%23d4a056' stroke-width='1.35' stroke-linecap='round'/%3E%3C/svg%3E"),
     repeating-linear-gradient(
       90deg,
       rgba(255, 255, 255, 0.04) 0px,
       rgba(255, 255, 255, 0.04) 1px,
       transparent 1px,
-      transparent 5px
+      transparent 4px
     ),
     linear-gradient(
       180deg,
-      #3f4653 0%,
-      #2b313c 46%,
-      #20252e 52%,
-      #2e3542 100%
+      #424a59 0%,
+      #2b313d 46%,
+      #1e232c 53%,
+      #303745 100%
     );
-  color: #f4ece0;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+  color: #f5ede0;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
   box-shadow:
-    inset 0 1px 0 rgba(255, 242, 220, 0.2),
-    inset 0 -1.5px 0 rgba(188, 134, 62, 0.36),
-    0 3px 10px rgba(0, 0, 0, 0.44);
+    inset 0 0 0 2px rgba(212, 160, 86, 0.16),
+    inset 0 1px 0 rgba(255, 242, 220, 0.22),
+    inset 0 -2px 0 rgba(188, 134, 62, 0.42),
+    0 3px 12px rgba(0, 0, 0, 0.46);
 }
 
 html.night .btn-primary::before,
 body.night .btn-primary::before {
   background: linear-gradient(
-    115deg,
-    transparent 20%,
-    rgba(255, 222, 168, 0.14) 48%,
-    rgba(214, 164, 96, 0.08) 54%,
-    transparent 76%
+    90deg,
+    transparent 0%,
+    rgba(214, 164, 96, 0.14) 25%,
+    rgba(255, 236, 198, 0.42) 50%,
+    rgba(214, 164, 96, 0.14) 75%,
+    transparent 100%
   );
-  opacity: 0.6;
 }
 
 html.night .btn-primary:hover,
 body.night .btn-primary:hover {
-  border-color: rgba(232, 180, 108, 0.92);
+  border-color: rgba(235, 184, 110, 0.95);
   box-shadow:
-    inset 0 1px 0 rgba(255, 246, 228, 0.28),
-    inset 0 -1.5px 0 rgba(212, 152, 74, 0.55),
-    0 4px 16px rgba(212, 154, 78, 0.26);
+    inset 0 0 0 2px rgba(235, 184, 110, 0.26),
+    inset 0 1px 0 rgba(255, 246, 228, 0.3),
+    inset 0 -2px 0 rgba(214, 156, 76, 0.6),
+    0 5px 18px rgba(212, 154, 78, 0.28);
 }
 
 html.night .btn-primary:active,
 body.night .btn-primary:active {
   box-shadow:
-    inset 0 2px 5px rgba(0, 0, 0, 0.55),
-    inset 0 -1px 0 rgba(206, 156, 88, 0.25);
+    inset 0 2px 5px rgba(0, 0, 0, 0.58),
+    inset 0 -1px 0 rgba(206, 156, 88, 0.28);
 }
 
 .btn-primary:disabled {
   opacity: 0.55;
   cursor: not-allowed;
   transform: none;
-  filter: none;
+}
+
+.btn-primary:disabled::before {
+  display: none;
 }
 
 .btn-secondary {
@@ -2218,24 +2244,27 @@ body.night .workshop-candle {
 
 .anvil-studio-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.38fr) minmax(320px, 410px);
+  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 400px);
   gap: 20px;
   align-items: start;
 }
 
 .anvil-stage-card {
   position: relative;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: 580px;
   border-radius: 14px;
   overflow: hidden;
   border: 1px solid var(--hairline);
-  background: #1b1d22;
-  min-height: 560px;
-  aspect-ratio: 16 / 11;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12);
+  background: #eae5da;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.09);
 }
 
 html.night .anvil-stage-card,
 body.night .anvil-stage-card {
+  background: #22262e;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42);
 }
 
@@ -2248,15 +2277,15 @@ body.night .anvil-stage-card {
   object-position: center 62%;
   pointer-events: none;
   user-select: none;
-  /* Daylight adaptation: lighter, airier workshop stone & warm steel */
-  filter: brightness(1.28) contrast(0.88) saturate(0.84);
+  /* Daylight adaptation: bright flat studio tone matching warm parchment */
+  filter: brightness(1.42) contrast(0.84) saturate(0.82);
   transition: filter 0.35s ease;
 }
 
 html.night .anvil-stage-backdrop,
 body.night .anvil-stage-backdrop {
-  /* Night Forge adaptation: deep moody iron & warm hearth rim */
-  filter: brightness(0.92) contrast(1.06) saturate(1.04);
+  /* Night Forge adaptation: deep neutral slate studio */
+  filter: brightness(0.92) contrast(1.04) saturate(1.02);
 }
 
 .anvil-stage-vignette {
@@ -2264,13 +2293,13 @@ body.night .anvil-stage-backdrop {
   inset: 0;
   pointer-events: none;
   background:
-    linear-gradient(180deg, rgba(244, 240, 229, 0.42) 0%, rgba(244, 240, 229, 0.08) 42%, rgba(28, 22, 16, 0.18) 100%);
+    linear-gradient(180deg, rgba(244, 240, 229, 0.45) 0%, rgba(244, 240, 229, 0.06) 46%, rgba(244, 240, 229, 0.14) 100%);
 }
 
 html.night .anvil-stage-vignette,
 body.night .anvil-stage-vignette {
   background:
-    radial-gradient(circle at 50% 44%, transparent 32%, rgba(14, 16, 22, 0.56) 100%);
+    radial-gradient(circle at 50% 44%, transparent 38%, rgba(16, 19, 25, 0.46) 100%);
 }
 
 .anvil-canvas-layer {
@@ -2414,6 +2443,7 @@ body.night .anvil-viewport-toolbar {
 
 /* Right Studio Inspector */
 .anvil-inspector {
+  min-width: 0;
   background: var(--surface);
   border: 1px solid var(--hairline);
   border-radius: 14px;
@@ -2704,8 +2734,7 @@ body.night .anvil-viewport-toolbar {
     grid-template-columns: 1fr;
   }
   .anvil-stage-card {
-    min-height: 390px;
-    aspect-ratio: 4 / 3;
+    height: 420px;
   }
   .anvil-inspector {
     max-height: none;
@@ -2717,8 +2746,7 @@ body.night .anvil-viewport-toolbar {
 
 @media (max-width: 520px) {
   .anvil-stage-card {
-    min-height: 340px;
-    aspect-ratio: 1 / 1;
+    height: 360px;
   }
   .anvil-viewport-toolbar {
     max-width: calc(100% - 16px);

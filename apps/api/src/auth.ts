@@ -1,15 +1,13 @@
 import crypto from "node:crypto";
-import type { NextFunction, Request, Response } from "express";
+import type { FastifyReply, FastifyRequest } from "fastify";
 import type { AuthUser } from "@forgemini/shared";
 
 const AUTH_SECRET = process.env.AUTH_SECRET || "forgemini_workshop_secret_2026";
 const TOKEN_TTL_SEC = 60 * 60 * 24; // 24h
 
-declare global {
-  namespace Express {
-    interface Request {
-      user?: AuthUser;
-    }
+declare module "fastify" {
+  interface FastifyRequest {
+    user?: AuthUser;
   }
 }
 
@@ -77,43 +75,40 @@ export function verifyToken(token: string): AuthUser | null {
   }
 }
 
-function extractBearer(req: Request): string | null {
+function extractBearer(req: FastifyRequest): string | null {
   const auth = req.headers.authorization;
   if (!auth || !auth.startsWith("Bearer ")) return null;
   return auth.slice(7).trim() || null;
 }
 
-export function optionalAuth(req: Request, _res: Response, next: NextFunction): void {
+export async function optionalAuth(req: FastifyRequest): Promise<void> {
   const token = extractBearer(req);
   if (token) {
     const user = verifyToken(token);
     if (user) req.user = user;
   }
-  next();
 }
 
-export function requireAuth(req: Request, res: Response, next: NextFunction): void {
+export async function requireAuth(req: FastifyRequest, reply: FastifyReply): Promise<void> {
   const token = extractBearer(req);
   const user = token ? verifyToken(token) : null;
   if (!user) {
-    res.status(401).json({ error: "Authentication required" });
-    return;
+    reply.code(401).send({ error: "Authentication required" });
+    return reply;
   }
   req.user = user;
-  next();
 }
 
-export function requireAdmin(req: Request, res: Response, next: NextFunction): void {
+export async function requireAdmin(req: FastifyRequest, reply: FastifyReply): Promise<void> {
   const token = extractBearer(req);
   const user = token ? verifyToken(token) : null;
   if (!user) {
-    res.status(401).json({ error: "Authentication required" });
-    return;
+    reply.code(401).send({ error: "Authentication required" });
+    return reply;
   }
   if (user.role !== "admin") {
-    res.status(403).json({ error: "Admin role required" });
-    return;
+    reply.code(403).send({ error: "Admin role required" });
+    return reply;
   }
   req.user = user;
-  next();
 }

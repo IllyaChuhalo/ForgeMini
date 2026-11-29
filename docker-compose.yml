@@ -1,20 +1,18 @@
 services:
-  mysql:
-    image: mysql:8.4
-    container_name: forgemini_mysql
+  postgres:
+    image: postgres:16-alpine
+    container_name: forgemini_postgres
     restart: unless-stopped
-    command: ["--innodb-buffer-pool-size=128M", "--performance-schema=OFF"]
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-forgemini_root}
-      MYSQL_DATABASE: ${DB_NAME:-forgemini}
-      MYSQL_USER: ${DB_USER:-forgemini}
-      MYSQL_PASSWORD: ${DB_PASSWORD:-forgemini_pass}
+      POSTGRES_DB: ${DB_NAME:-forgemini}
+      POSTGRES_USER: ${DB_USER:-forgemini}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-forgemini_pass}
     ports:
-      - "${BIND_ADDR:-127.0.0.1}:${DB_HOST_PORT:-3307}:3306"
+      - "${BIND_ADDR:-127.0.0.1}:${PG_HOST_PORT:-5433}:5432"
     volumes:
-      - forgemini_mysql_data:/var/lib/mysql
+      - forgemini_pg_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$${MYSQL_ROOT_PASSWORD:-forgemini_root}"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-forgemini} -d ${DB_NAME:-forgemini}"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -34,14 +32,14 @@ services:
     container_name: forgemini_api
     restart: unless-stopped
     depends_on:
-      mysql:
+      postgres:
         condition: service_healthy
       mailpit:
         condition: service_started
     environment:
       PORT: 4000
-      DB_HOST: mysql
-      DB_PORT: 3306
+      DB_HOST: postgres
+      DB_PORT: 5432
       DB_NAME: ${DB_NAME:-forgemini}
       DB_USER: ${DB_USER:-forgemini}
       DB_PASSWORD: ${DB_PASSWORD:-forgemini_pass}
@@ -80,5 +78,5 @@ services:
     command: tunnel --no-autoupdate --url http://web:80
 
 volumes:
-  forgemini_mysql_data:
+  forgemini_pg_data:
   forgemini_uploads:
