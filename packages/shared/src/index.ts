@@ -15,7 +15,7 @@ export interface AuthResponse {
   user: AuthUser;
 }
 
-export type MiniatureCategory = "heroes" | "mages" | "monsters";
+export type MiniatureCategory = "heroes" | "mages" | "monsters" | "dice_towers";
 export type PrintScale = 28 | 32 | 75;
 export type ResinType = "grey_8k" | "abs_like" | "stl_only";
 

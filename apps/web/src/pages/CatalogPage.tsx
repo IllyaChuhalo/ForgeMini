@@ -204,7 +204,7 @@ export const CatalogPage: React.FC = () => {
 
   const categoryOptions = useMemo(
     () =>
-      (["all", "heroes", "mages", "monsters"] as const).map((c) => ({
+      (["all", "heroes", "mages", "monsters", "dice_towers"] as const).map((c) => ({
         value: c,
         label: t.cats[c],
       })),
@@ -314,6 +314,21 @@ export const CatalogPage: React.FC = () => {
           </div>
         </div>
 
+        <p
+          style={{
+            margin: "0 0 18px",
+            padding: "9px 14px",
+            borderRadius: "var(--radius-md, 10px)",
+            border: "1px solid var(--border)",
+            background: "var(--surface)",
+            color: "var(--muted)",
+            fontSize: 13,
+            lineHeight: 1.45,
+          }}
+        >
+          {t.fdmNotice}
+        </p>
+
         {miniaturesLoading && miniatures.length === 0 ? (
           <p style={{ padding: "48px 0", textAlign: "center", color: "var(--muted)" }}>{t.loading}</p>
         ) : miniaturesError && miniatures.length === 0 ? (
@@ -374,7 +389,7 @@ export const CatalogPage: React.FC = () => {
                   </div>
                   <h2 className="mini-card-title serif">{lang === "uk" ? m.name_uk : m.name_en}</h2>
                   <div className="mini-card-meta">
-                    {m.scale_mm} mm · {m.price_uah} ₴
+                    {m.category === "dice_towers" ? "FDM" : `${m.scale_mm} mm`} · {m.price_uah} ₴
                   </div>
                   <div className="mini-card-actions">
                     <button

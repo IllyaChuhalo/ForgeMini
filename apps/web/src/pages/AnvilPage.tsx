@@ -740,7 +740,7 @@ export const AnvilPage: React.FC = () => {
                     onChange={(e) => setModelQuery(e.target.value)}
                   />
                   <div className="anvil-pill-row">
-                    {(["all", "heroes", "mages", "monsters"] as const).map((c) => (
+                    {(["all", "heroes", "mages", "monsters", "dice_towers"] as const).map((c) => (
                       <button
                         key={c}
                         type="button"

@@ -22,6 +22,21 @@ const STL_FILES = [
   "/models/13_mz_skeleton_minotaur.stl",
   "/models/14_mz_goblin_chief.stl",
   "/models/15_mz_rakshasa.stl",
+  "/models/dt_01_capisweb.stl",
+  "/models/dt_02_portable.stl",
+  "/models/dt_03_voronoi.stl",
+  "/models/dt_04_phat3r.stl",
+  "/models/dt_05_print_in_place.stl",
+  "/models/dt_06_cthulhu.stl",
+  "/models/dt_07_gotik.stl",
+  "/models/dt_08_dragons_keep.stl",
+  "/models/dt_09_dragon_2.stl",
+  "/models/dt_10_low_poly_dragon.stl",
+  "/models/dt_11_dragon_head.stl",
+  "/models/dt_12_skull.stl",
+  "/models/dt_13_segmented_castle.stl",
+  "/models/dt_14_krunk_jarv.stl",
+  "/models/dt_15_simple_castle.stl",
 ];
 
 const ORDER_STATUSES: OrderStatus[] = ["new", "printing", "cured", "shipped", "completed"];
@@ -467,6 +482,7 @@ export const AdminPage: React.FC = () => {
                     <option value="heroes">heroes</option>
                     <option value="mages">mages</option>
                     <option value="monsters">monsters</option>
+                    <option value="dice_towers">dice_towers</option>
                   </select>
                 </div>
                 <div className="field">
