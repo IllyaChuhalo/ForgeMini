@@ -731,6 +731,10 @@ export const AnvilPage: React.FC = () => {
                 <div className="anvil-picker-tools">
                   <input
                     className="input"
+                    type="search"
+                    name="anvil-model-search"
+                    autoComplete="off"
+                    aria-label={tCat.searchPlaceholder}
                     placeholder={tCat.searchPlaceholder}
                     value={modelQuery}
                     onChange={(e) => setModelQuery(e.target.value)}
@@ -749,48 +753,66 @@ export const AnvilPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="anvil-model-grid">
-                  {filteredModels.map((m) => {
-                    const isSelected = activeMini?.slug === m.slug && !forge.customStlBuffer;
-                    const snapUrl = snapshots[`${m.slug}|${theme}`];
-                    return (
-                      <button
-                        key={m.slug}
-                        type="button"
-                        className={`anvil-model-card ${isSelected ? "active" : ""}`}
-                        onClick={() => {
-                          setForge((prev) => ({
-                            ...prev,
-                            miniatureSlug: m.slug,
-                            miniatureTitleUk: m.name_uk,
-                            miniatureTitleEn: m.name_en,
-                            stlUrl: m.stl_url,
-                            frontYawDeg: m.front_yaw_deg ?? 0,
-                            yawOffsetDeg: 0,
-                            offsetX: 0,
-                            offsetZ: 0,
-                            scaleMm: m.scale_mm,
-                            customStlBuffer: undefined,
-                            customStlName: undefined,
-                          }));
-                        }}
-                      >
-                        <div className="anvil-model-thumb">
-                          {snapUrl ? (
-                            <img src={snapUrl} alt={lang === "uk" ? m.name_uk : m.name_en} loading="lazy" />
-                          ) : (
-                            <div className="anvil-model-thumb-placeholder" aria-hidden="true" />
-                          )}
-                          <span className="anvil-scale-pill">{m.scale_mm}mm</span>
-                        </div>
-                        <div className="anvil-model-card-name serif">
-                          {lang === "uk" ? m.name_uk : m.name_en}
-                        </div>
-                        <div className="anvil-model-card-price">{m.price_uah} ₴</div>
-                      </button>
-                    );
-                  })}
-                </div>
+                {filteredModels.length === 0 ? (
+                  <div className="catalog-empty-state" style={{ padding: "28px 12px" }}>
+                    <p style={{ color: "var(--muted)", fontSize: 13.5 }}>
+                      {lang === "uk" ? "Моделей не знайдено." : "No models found."}
+                    </p>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => {
+                        setModelCat("all");
+                        setModelQuery("");
+                      }}
+                    >
+                      {lang === "uk" ? "Скинути фільтри" : "Reset filters"}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="anvil-model-grid">
+                    {filteredModels.map((m) => {
+                      const isSelected = activeMini?.slug === m.slug && !forge.customStlBuffer;
+                      const snapUrl = snapshots[`${m.slug}|${theme}`];
+                      return (
+                        <button
+                          key={m.slug}
+                          type="button"
+                          className={`anvil-model-card ${isSelected ? "active" : ""}`}
+                          onClick={() => {
+                            setForge((prev) => ({
+                              ...prev,
+                              miniatureSlug: m.slug,
+                              miniatureTitleUk: m.name_uk,
+                              miniatureTitleEn: m.name_en,
+                              stlUrl: m.stl_url,
+                              frontYawDeg: m.front_yaw_deg ?? 0,
+                              yawOffsetDeg: 0,
+                              offsetX: 0,
+                              offsetZ: 0,
+                              scaleMm: m.scale_mm,
+                              customStlBuffer: undefined,
+                              customStlName: undefined,
+                            }));
+                          }}
+                        >
+                          <div className="anvil-model-thumb">
+                            {snapUrl ? (
+                              <img src={snapUrl} alt={lang === "uk" ? m.name_uk : m.name_en} loading="lazy" />
+                            ) : (
+                              <div className="anvil-model-thumb-placeholder" aria-hidden="true" />
+                            )}
+                            <span className="anvil-scale-pill">{m.scale_mm}mm</span>
+                          </div>
+                          <div className="anvil-model-card-name serif">
+                            {lang === "uk" ? m.name_uk : m.name_en}
+                          </div>
+                          <div className="anvil-model-card-price">{m.price_uah} ₴</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
                 <button
                   type="button"

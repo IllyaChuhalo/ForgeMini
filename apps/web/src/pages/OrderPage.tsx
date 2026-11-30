@@ -66,6 +66,10 @@ export const OrderPage: React.FC = () => {
     setError("");
     setTouched({ customerName: true, customerEmail: true, customerPhone: true });
     if (!validateCustomerFields({ customerName, customerEmail, customerPhone })) {
+      const formEl = e.currentTarget;
+      requestAnimationFrame(() => {
+        formEl.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      });
       return;
     }
 
@@ -290,8 +294,10 @@ export const OrderPage: React.FC = () => {
 
             <form onSubmit={handleSubmit} noValidate>
               <div className="field">
-                <label>{t.deliveryLabel}</label>
+                <label htmlFor="order-delivery">{t.deliveryLabel}</label>
                 <select
+                  id="order-delivery"
+                  name="deliveryMethod"
                   className="select"
                   value={deliveryMethod}
                   onChange={(e) => setDeliveryMethod(e.target.value as DeliveryMethod)}
@@ -303,8 +309,10 @@ export const OrderPage: React.FC = () => {
               </div>
 
               <div className="field">
-                <label>{t.paymentLabel}</label>
+                <label htmlFor="order-payment">{t.paymentLabel}</label>
                 <select
+                  id="order-payment"
+                  name="paymentMethod"
                   className="select"
                   value={paymentMethod}
                   onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
@@ -318,6 +326,8 @@ export const OrderPage: React.FC = () => {
                 <label htmlFor="order-name">{t.name}</label>
                 <input
                   id="order-name"
+                  name="customerName"
+                  autoComplete="name"
                   className={`input ${fieldErrors.customerName ? "is-invalid" : ""}`}
                   value={customerName}
                   aria-invalid={Boolean(fieldErrors.customerName)}
@@ -333,15 +343,18 @@ export const OrderPage: React.FC = () => {
                     validateCustomerFields({ customerName, customerEmail, customerPhone }, "customerName");
                   }}
                 />
-                {fieldErrors.customerName && <span className="field-error">{fieldErrors.customerName}</span>}
+                {fieldErrors.customerName && <span className="field-error" aria-live="polite">{fieldErrors.customerName}</span>}
               </div>
 
               <div className="field">
                 <label htmlFor="order-email">{t.email}</label>
                 <input
                   id="order-email"
-                  className={`input ${fieldErrors.customerEmail ? "is-invalid" : ""}`}
+                  name="customerEmail"
                   type="email"
+                  autoComplete="email"
+                  spellCheck={false}
+                  className={`input ${fieldErrors.customerEmail ? "is-invalid" : ""}`}
                   value={customerEmail}
                   aria-invalid={Boolean(fieldErrors.customerEmail)}
                   onChange={(e) => {
@@ -356,15 +369,18 @@ export const OrderPage: React.FC = () => {
                     validateCustomerFields({ customerName, customerEmail, customerPhone }, "customerEmail");
                   }}
                 />
-                {fieldErrors.customerEmail && <span className="field-error">{fieldErrors.customerEmail}</span>}
+                {fieldErrors.customerEmail && <span className="field-error" aria-live="polite">{fieldErrors.customerEmail}</span>}
               </div>
 
               <div className="field">
                 <label htmlFor="order-phone">{t.phone}</label>
                 <input
                   id="order-phone"
+                  name="customerPhone"
+                  type="tel"
+                  autoComplete="tel"
                   className={`input ${fieldErrors.customerPhone ? "is-invalid" : ""}`}
-                  placeholder="+380... / @username"
+                  placeholder="+380… / @username"
                   value={customerPhone}
                   aria-invalid={Boolean(fieldErrors.customerPhone)}
                   onChange={(e) => {
@@ -379,23 +395,32 @@ export const OrderPage: React.FC = () => {
                     validateCustomerFields({ customerName, customerEmail, customerPhone }, "customerPhone");
                   }}
                 />
-                {fieldErrors.customerPhone && <span className="field-error">{fieldErrors.customerPhone}</span>}
+                {fieldErrors.customerPhone && <span className="field-error" aria-live="polite">{fieldErrors.customerPhone}</span>}
               </div>
 
               <div className="field">
-                <label>{t.extraEmails}</label>
-                <input className="input" placeholder="dm@party.local" value={extraEmails} onChange={(e) => setExtraEmails(e.target.value)} />
+                <label htmlFor="order-extra-emails">{t.extraEmails}</label>
+                <input
+                  id="order-extra-emails"
+                  name="extraEmails"
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="input"
+                  placeholder="dm@party.local"
+                  value={extraEmails}
+                  onChange={(e) => setExtraEmails(e.target.value)}
+                />
               </div>
 
               <div className="field">
-                <label>{t.notes}</label>
-                <textarea className="textarea" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
+                <label htmlFor="order-notes">{t.notes}</label>
+                <textarea id="order-notes" name="notes" className="textarea" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
               </div>
 
               {error && <div className="form-alert-error" role="alert">{error}</div>}
 
               <button className="btn-primary" style={{ width: "100%" }} type="submit" disabled={submitting}>
-                {submitting ? "..." : t.submit}
+                {submitting ? "…" : t.submit}
               </button>
             </form>
           </aside>

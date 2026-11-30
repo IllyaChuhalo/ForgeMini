@@ -129,8 +129,8 @@ export const Header: React.FC = () => {
       <div className="container topbar">
         <div className="brand-group">
           <button type="button" className="brand" onClick={() => navigateTo("home")}>
-            <img src="/assets/logo_anvil.png" alt="ForgeMini" />
-            <span className="brand-word serif">ForgeMini</span>
+            <img src="/assets/logo_anvil.png" alt="ForgeMini" width="28" height="28" />
+            <span className="brand-word serif" translate="no">ForgeMini</span>
           </button>
           <button
             type="button"

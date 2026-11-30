@@ -84,7 +84,13 @@ export const AuthPage: React.FC = () => {
     setServerError("");
     setTouched({ name: true, email: true, password: true });
     const isValid = validateFields(mode, { name, email, password });
-    if (!isValid) return;
+    if (!isValid) {
+      const formEl = e.currentTarget;
+      requestAnimationFrame(() => {
+        formEl.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      });
+      return;
+    }
 
     setLoading(true);
     try {
@@ -205,6 +211,8 @@ export const AuthPage: React.FC = () => {
               <label htmlFor="auth-name">{t.name}</label>
               <input
                 id="auth-name"
+                name="name"
+                autoComplete="name"
                 className={`input ${fieldErrors.name ? "is-invalid" : ""}`}
                 value={name}
                 aria-invalid={Boolean(fieldErrors.name)}
@@ -215,7 +223,7 @@ export const AuthPage: React.FC = () => {
                 }}
                 onBlur={() => handleFieldBlur("name")}
               />
-              {fieldErrors.name && <span className="field-error">{fieldErrors.name}</span>}
+              {fieldErrors.name && <span className="field-error" aria-live="polite">{fieldErrors.name}</span>}
             </div>
           )}
 
@@ -223,8 +231,11 @@ export const AuthPage: React.FC = () => {
             <label htmlFor="auth-email">{t.email}</label>
             <input
               id="auth-email"
-              className={`input ${fieldErrors.email ? "is-invalid" : ""}`}
+              name="email"
               type="email"
+              autoComplete="email"
+              spellCheck={false}
+              className={`input ${fieldErrors.email ? "is-invalid" : ""}`}
               value={email}
               aria-invalid={Boolean(fieldErrors.email)}
               onChange={(e) => {
@@ -234,15 +245,17 @@ export const AuthPage: React.FC = () => {
               }}
               onBlur={() => handleFieldBlur("email")}
             />
-            {fieldErrors.email && <span className="field-error">{fieldErrors.email}</span>}
+            {fieldErrors.email && <span className="field-error" aria-live="polite">{fieldErrors.email}</span>}
           </div>
 
           <div className="field">
             <label htmlFor="auth-password">{t.password}</label>
             <input
               id="auth-password"
-              className={`input ${fieldErrors.password ? "is-invalid" : ""}`}
+              name="password"
               type="password"
+              autoComplete={mode === "login" ? "current-password" : "new-password"}
+              className={`input ${fieldErrors.password ? "is-invalid" : ""}`}
               value={password}
               aria-invalid={Boolean(fieldErrors.password)}
               onChange={(e) => {
@@ -252,13 +265,13 @@ export const AuthPage: React.FC = () => {
               }}
               onBlur={() => handleFieldBlur("password")}
             />
-            {fieldErrors.password && <span className="field-error">{fieldErrors.password}</span>}
+            {fieldErrors.password && <span className="field-error" aria-live="polite">{fieldErrors.password}</span>}
           </div>
 
           {serverError && <div className="form-alert-error" role="alert">{serverError}</div>}
 
           <button className="btn-primary" style={{ width: "100%" }} type="submit" disabled={loading}>
-            {loading ? "..." : mode === "login" ? t.loginBtn : t.registerBtn}
+            {loading ? "…" : mode === "login" ? t.loginBtn : t.registerBtn}
           </button>
         </form>
 

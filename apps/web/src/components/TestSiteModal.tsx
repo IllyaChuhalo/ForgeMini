@@ -47,7 +47,7 @@ export const TestSiteModal: React.FC = () => {
             : "This site is currently an interactive 3D showcase and does not operate as a live store. Checkout and orders are for demonstration only — real printing and shipping are not active."}
         </p>
 
-        <button type="button" className="btn-primary demo-modal-btn" onClick={closeDemoModal} autoFocus>
+        <button type="button" className="btn-primary demo-modal-btn" onClick={closeDemoModal}>
           {isUk ? "Зрозуміло, перейти в майстерню" : "Got it, enter workshop"}
         </button>
       </div>

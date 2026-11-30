@@ -106,7 +106,7 @@ export const TEXT = {
     },
     catalog: {
       title: "Каталог",
-      searchPlaceholder: "Пошук...",
+      searchPlaceholder: "Пошук…",
       cats: {
         all: "Усі",
         heroes: "Герої",
@@ -117,7 +117,7 @@ export const TEXT = {
       customize: "В Ковадло",
       addToCart: "У кошик",
       added: "Додано",
-      loading: "Завантаження...",
+      loading: "Завантаження…",
     },
     anvil: {
       kicker: "КОВАДЛО 3D",
@@ -161,7 +161,7 @@ export const TEXT = {
       aiModeText: "Текст",
       aiModeArt: "Референс",
       aiPromptLabel: "Опис персонажа",
-      aiPromptPlaceholder: "Напр.: Ельф-некромант із посохом...",
+      aiPromptPlaceholder: "Напр.: Ельф-некромант із посохом…",
       aiArtDrop: "PNG / JPG референс",
       aiKeySummary: "Meshy API Key (опціонально)",
       aiKeyLabel: "Ключ API",
@@ -284,7 +284,7 @@ export const TEXT = {
     },
     catalog: {
       title: "Catalog",
-      searchPlaceholder: "Search...",
+      searchPlaceholder: "Search…",
       cats: {
         all: "All",
         heroes: "Heroes",
@@ -295,7 +295,7 @@ export const TEXT = {
       customize: "To Anvil",
       addToCart: "Add to cart",
       added: "Added",
-      loading: "Loading...",
+      loading: "Loading…",
     },
     anvil: {
       kicker: "ANVIL 3D",
@@ -339,7 +339,7 @@ export const TEXT = {
       aiModeText: "Text",
       aiModeArt: "Reference",
       aiPromptLabel: "Character prompt",
-      aiPromptPlaceholder: "e.g. Elven necromancer with skull staff...",
+      aiPromptPlaceholder: "e.g. Elven necromancer with skull staff…",
       aiArtDrop: "PNG / JPG reference",
       aiKeySummary: "Meshy API Key (optional)",
       aiKeyLabel: "API Key",

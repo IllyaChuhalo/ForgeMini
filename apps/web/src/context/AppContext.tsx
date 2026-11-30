@@ -131,6 +131,8 @@ interface AppContextValue {
   navDirection: NavDirection;
   setPage: (p: PageId) => void;
   miniatures: Miniature[];
+  miniaturesLoading: boolean;
+  miniaturesError: boolean;
   refreshMiniatures: () => Promise<void>;
   forge: SelectedForgeConfig;
   setForge: React.Dispatch<React.SetStateAction<SelectedForgeConfig>>;
@@ -209,6 +211,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
   const [miniatures, setMiniatures] = useState<Miniature[]>([]);
+  const [miniaturesLoading, setMiniaturesLoading] = useState(true);
+  const [miniaturesError, setMiniaturesError] = useState(false);
   const [forge, setForge] = useState<SelectedForgeConfig>(DEFAULT_FORGE);
   const [demoModalOpen, setDemoModalOpen] = useState<boolean>(() => {
     try {
@@ -325,14 +329,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [authToken]);
 
   const refreshMiniatures = async () => {
+    setMiniaturesLoading(true);
+    setMiniaturesError(false);
     try {
       const res = await fetch("/api/miniatures");
-      if (res.ok) {
-        const data = (await res.json()) as Miniature[];
-        setMiniatures(data);
-      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as Miniature[];
+      setMiniatures(data);
     } catch (err) {
       console.error("Failed to fetch miniatures:", err);
+      setMiniaturesError(true);
+    } finally {
+      setMiniaturesLoading(false);
     }
   };
 
@@ -513,6 +521,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         navDirection,
         setPage,
         miniatures,
+        miniaturesLoading,
+        miniaturesError,
         refreshMiniatures,
         forge,
         setForge,

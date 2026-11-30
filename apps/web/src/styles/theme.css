@@ -27,6 +27,8 @@
   --cured-bg: rgba(109, 76, 140, 0.12);
   --shipped: #2A756C;
   --shipped-bg: rgba(42, 117, 108, 0.12);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --target-size: 24px;
 }
 
@@ -91,6 +93,7 @@ html {
   overscroll-behavior-y: contain;
   scroll-padding-top: calc(4.75rem + env(safe-area-inset-top, 0px));
   -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--brass) 42%, transparent) transparent;
 }
@@ -452,6 +455,7 @@ body.night .brand img {
   box-shadow: 0 18px 42px rgba(0, 0, 0, 0.22);
   padding: 14px;
   color: var(--text);
+  transform-origin: top right;
 }
 
 @supports not selector(:popover-open) {
@@ -992,12 +996,16 @@ body.night .btn-primary:active {
   font-size: 13.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: border-color 0.2s ease, background-color 0.2s ease;
+  transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.14s var(--ease-out);
 }
 
 .btn-secondary:hover {
   border-color: var(--brass);
   background: var(--pill-bg);
+}
+
+.btn-secondary:active {
+  transform: scale(0.97);
 }
 
 .btn-quiet {
@@ -1520,6 +1528,20 @@ body.night .workshop-candle {
 
 .catalog-cart-btn:active {
   transform: scale(0.95);
+}
+
+.catalog-qty-stepper:focus-within {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brass) 35%, transparent);
+}
+
+.catalog-empty-state {
+  padding: 48px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  text-align: center;
 }
 
 .catalog-qty-stepper {
@@ -3054,6 +3076,7 @@ body.night .anvil-viewport-toolbar {
   align-items: center;
   justify-content: center;
   padding: 20px;
+  overscroll-behavior: contain;
   background: rgba(16, 18, 24, 0.62);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
@@ -3197,4 +3220,16 @@ body.night .anvil-viewport-toolbar {
   border-radius: 999px;
   background: var(--info);
   flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-modal-backdrop,
+  .demo-modal-card,
+  .catalog-qty-stepper {
+    animation: none !important;
+  }
+  .anvil-tabs-thumb,
+  .menu-button svg {
+    transition: none !important;
+  }
 }

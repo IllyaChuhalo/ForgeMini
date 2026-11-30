@@ -178,7 +178,19 @@ const CatalogQtyStepper: React.FC<CatalogQtyStepperProps> = ({ quantity, label, 
 };
 
 export const CatalogPage: React.FC = () => {
-  const { lang, theme, miniatures, cart, selectMiniatureFor, addMiniatureToCart, updateCartQty, setCartQty } = useApp();
+  const {
+    lang,
+    theme,
+    miniatures,
+    miniaturesLoading,
+    miniaturesError,
+    refreshMiniatures,
+    cart,
+    selectMiniatureFor,
+    addMiniatureToCart,
+    updateCartQty,
+    setCartQty,
+  } = useApp();
   const t = TEXT[lang].catalog;
 
   const [category, setCategory] = useState<"all" | MiniatureCategory>("all");
@@ -290,6 +302,10 @@ export const CatalogPage: React.FC = () => {
           <div className="filter-controls">
             <input
               className="input catalog-search"
+              type="search"
+              name="catalog-search"
+              autoComplete="off"
+              aria-label={t.searchPlaceholder}
               placeholder={t.searchPlaceholder}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -298,8 +314,34 @@ export const CatalogPage: React.FC = () => {
           </div>
         </div>
 
-        {miniatures.length === 0 ? (
+        {miniaturesLoading && miniatures.length === 0 ? (
           <p style={{ padding: "48px 0", textAlign: "center", color: "var(--muted)" }}>{t.loading}</p>
+        ) : miniaturesError && miniatures.length === 0 ? (
+          <div className="catalog-empty-state">
+            <p className="field-error" role="alert">
+              {lang === "uk" ? "Не вдалося завантажити каталог моделей." : "Failed to load miniature catalog."}
+            </p>
+            <button type="button" className="btn-secondary" onClick={refreshMiniatures}>
+              {lang === "uk" ? "Спробувати ще раз" : "Retry"}
+            </button>
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="catalog-empty-state">
+            <p style={{ color: "var(--muted)", fontSize: 14.5 }}>
+              {lang === "uk" ? "За цими фільтрами моделей не знайдено." : "No miniatures match these filters."}
+            </p>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => {
+                setCategory("all");
+                setScale("all");
+                setQuery("");
+              }}
+            >
+              {lang === "uk" ? "Скинути фільтри" : "Reset filters"}
+            </button>
+          </div>
         ) : (
           <div ref={gridRef} className="gallery-grid">
             {filtered.map((m) => {
