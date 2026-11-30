@@ -188,7 +188,31 @@ function normalizeStlGeometry(rawGeom: THREE.BufferGeometry): CachedNormalizedMo
   const center = new THREE.Vector3();
   box.getCenter(center);
 
-  rawGeom.translate(-center.x, -box.min.y, -center.z);
+  // Detect bottom pedestal/base footprint so asymmetric weapons/wings don't shift turntable origin
+  const posAttr = rawGeom.getAttribute("position");
+  const sliceTopY = box.min.y + Math.max(size.y * 0.05, 0.4);
+  let bMinX = Infinity;
+  let bMaxX = -Infinity;
+  let bMinZ = Infinity;
+  let bMaxZ = -Infinity;
+  for (let i = 0; i < posAttr.count; i++) {
+    if (posAttr.getY(i) <= sliceTopY) {
+      const vx = posAttr.getX(i);
+      const vz = posAttr.getZ(i);
+      if (vx < bMinX) bMinX = vx;
+      if (vx > bMaxX) bMaxX = vx;
+      if (vz < bMinZ) bMinZ = vz;
+      if (vz > bMaxZ) bMaxZ = vz;
+    }
+  }
+  const bw = bMaxX - bMinX;
+  const bd = bMaxZ - bMinZ;
+  const baseRatio = Math.min(bw, bd) / Math.max(bw, bd, 1e-6);
+  const hasBase = Number.isFinite(bw) && baseRatio >= 0.85 && Math.min(bw, bd) >= maxDim * 0.25;
+  const originX = hasBase ? (bMinX + bMaxX) * 0.5 : center.x;
+  const originZ = hasBase ? (bMinZ + bMaxZ) * 0.5 : center.z;
+
+  rawGeom.translate(-originX, -box.min.y, -originZ);
   rawGeom.scale(normScale, normScale, normScale);
   rawGeom.computeVertexNormals();
 
